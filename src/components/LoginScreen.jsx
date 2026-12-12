@@ -3,6 +3,7 @@ import { LogIn, UserRoundPlus } from 'lucide-react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useAuth } from '../auth/AuthContext';
 import { supabaseConfigured } from '../lib/supabase';
+import { cpfValido } from '../lib/identity';
 import logoBase from '../../logobase.png';
 
 function formatarCpf(value) {
@@ -11,22 +12,6 @@ function formatarCpf(value) {
     .replace(/^(\d{3})(\d)/, '$1.$2')
     .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
     .replace(/\.(\d{3})(\d)/, '.$1-$2');
-}
-
-function cpfValido(value) {
-  const digits = value.replace(/\D/g, '');
-  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
-
-  const calcularDigito = (base, pesoInicial) => {
-    const soma = base
-      .split('')
-      .reduce((total, digit, index) => total + Number(digit) * (pesoInicial - index), 0);
-    const resto = (soma * 10) % 11;
-    return resto === 10 ? 0 : resto;
-  };
-
-  return calcularDigito(digits.slice(0, 9), 10) === Number(digits[9])
-    && calcularDigito(digits.slice(0, 10), 11) === Number(digits[10]);
 }
 
 export function LoginScreen() {

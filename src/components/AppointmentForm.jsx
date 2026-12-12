@@ -1,4 +1,7 @@
 import { useEffect, useId, useState } from 'react';
+import { CalendarPlus, FilePlus2, Gamepad2, Pencil } from 'lucide-react';
+import { AppointmentAttachmentList } from './AppointmentAttachmentList';
+import { arquivoAnexoPermitido } from '../lib/attachments';
 
 function estadoInicial(inicial, funcionarios) {
   return {
@@ -12,10 +15,12 @@ function estadoInicial(inicial, funcionarios) {
     pago: inicial.pago ?? 0,
     obs: inicial.obs || '',
     resp: inicial.resp || funcionarios.find((item) => item.active)?.name || '',
+    attachments: Array.isArray(inicial.attachments) ? [...inicial.attachments] : [],
+    arquivosNovos: [],
   };
 }
 
-export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onSave }) {
+export function AppointmentForm({ inicial, funcionarios, categoriasMaquinas, onCancel, onSave }) {
   const [form, setForm] = useState(() => estadoInicial(inicial, funcionarios));
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -50,6 +55,7 @@ export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onS
 
   async function enviar(event) {
     event.preventDefault();
+    setErro('');
     if (!form.cliente.trim() || !form.tel.trim() || !form.data) {
       setErro('Preencha cliente, telefone e data.');
       return;
@@ -62,12 +68,24 @@ export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onS
     }
   }
 
+  function selecionarArquivos(event) {
+    const selecionados = Array.from(event.target.files || []);
+    event.target.value = '';
+    const invalidos = selecionados.filter((file) => !arquivoAnexoPermitido(file));
+    if (invalidos.length) {
+      setErro(`Formato não permitido: ${invalidos.map((file) => file.name).join(', ')}. Use somente JPG, JPEG, PNG ou PDF.`);
+      return;
+    }
+    setErro('');
+    setForm((atual) => ({ ...atual, arquivosNovos: [...atual.arquivosNovos, ...selecionados] }));
+  }
+
   const opcoesResp = [...new Set([
     ...funcionarios.filter((item) => item.active).map((item) => item.name),
     ...(form.resp ? [form.resp] : []),
   ])];
   const opcoesMaquinas = [...new Set([
-    ...maquinas.filter((item) => item.active).map((item) => item.name),
+    ...categoriasMaquinas.filter((item) => item.active).map((item) => item.name),
     ...form.maquinas,
   ])];
 
@@ -79,7 +97,10 @@ export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onS
         onSubmit={enviar}
         aria-labelledby={tituloId}
       >
-        <h2 id={tituloId}>{editando ? 'Editar agendamento' : 'Novo agendamento'}</h2>
+        <h2 id={tituloId} className="form-titulo">
+          {editando ? <Pencil size={20} aria-hidden="true" /> : <CalendarPlus size={20} aria-hidden="true" />}
+          {editando ? 'Editar agendamento' : 'Novo agendamento'}
+        </h2>
         <label className="campo">
           Tipo
           <select value={form.tipo} onChange={(event) => atualizar('tipo', event.target.value)}>
@@ -116,8 +137,8 @@ export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onS
           />
         </label>
         <fieldset>
-          <legend>Máquinas</legend>
-          {opcoesMaquinas.map((nome) => (
+          <legend><Gamepad2 size={16} aria-hidden="true" />Máquinas disponíveis</legend>
+          {opcoesMaquinas.length ? opcoesMaquinas.map((nome) => (
             <label className="ck" key={nome}>
               <input
                 type="checkbox"
@@ -126,7 +147,7 @@ export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onS
               />
               {nome}
             </label>
-          ))}
+          )) : <p className="vazio">Nenhuma categoria ativa. Peça ao administrador para cadastrar uma.</p>}
         </fieldset>
         <div className="duo">
           <label className="campo">
@@ -165,6 +186,38 @@ export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onS
           Observação
           <textarea rows="2" value={form.obs} onChange={(event) => atualizar('obs', event.target.value)} />
         </label>
+        <label className="campo">
+          <span className="computador-campo-titulo"><FilePlus2 size={16} aria-hidden="true" />Anexos (JPG, JPEG, PNG ou PDF)</span>
+          <input
+            type="file"
+            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+            multiple
+            onChange={selecionarArquivos}
+          />
+        </label>
+        <AppointmentAttachmentList
+          attachments={form.attachments}
+          onRemove={(path) => atualizar('attachments', form.attachments.filter((item) => item !== path))}
+        />
+        {form.arquivosNovos.length ? (
+          <ul className="anexos-pendentes">
+            {form.arquivosNovos.map((file, index) => (
+              <li key={`${file.name}-${file.lastModified}-${index}`}>
+                <span>{file.name}</span>
+                <button
+                  className="btn perigo"
+                  type="button"
+                  onClick={() => atualizar(
+                    'arquivosNovos',
+                    form.arquivosNovos.filter((_, itemIndex) => itemIndex !== index),
+                  )}
+                >
+                  Remover
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {erro ? <p className="erro-form" role="alert">{erro}</p> : null}
         <div className="acoes">
           <button className="btn" type="button" onClick={onCancel} disabled={salvando}>Cancelar</button>

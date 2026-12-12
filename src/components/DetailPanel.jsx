@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { br, moeda } from '../lib/dates';
+import { AppointmentAttachmentList } from './AppointmentAttachmentList';
 
 export function DetailPanel({ itens, data, canEdit, onEdit, onDelete }) {
   const [confirmar, setConfirmar] = useState(null);
@@ -29,6 +30,12 @@ export function DetailPanel({ itens, data, canEdit, onEdit, onDelete }) {
             <dd>{maquinas}</dd>
             <dt>Observação</dt>
             <dd>{item.obs || '—'}</dd>
+            {item.attachments?.length ? (
+              <>
+                <dt>Anexos</dt>
+                <dd><AppointmentAttachmentList attachments={item.attachments} /></dd>
+              </>
+            ) : null}
             <dt>Resp. reserva</dt>
             <dd>{item.resp}</dd>
           </dl>

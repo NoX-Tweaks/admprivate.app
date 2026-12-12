@@ -1,0 +1,292 @@
+import { useState } from 'react';
+import {
+  Copy,
+  Cpu,
+  Gamepad2,
+  HardDrive,
+  MemoryStick,
+  Monitor,
+  Pencil,
+  Plus,
+  Power,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { JOGOS_CATALOGO } from '../lib/games';
+
+const ESPECIFICACOES = [
+  { key: 'processor', label: 'Processador', placeholder: 'Ex.: Intel Core i5-12400F', icon: Cpu },
+  { key: 'gpu', label: 'Placa de vídeo (GPU)', placeholder: 'Ex.: NVIDIA GeForce RTX 4060', icon: Monitor },
+  { key: 'ram', label: 'Memória RAM', placeholder: 'Ex.: 16 GB DDR4 3200 MHz', icon: MemoryStick },
+  { key: 'storage', label: 'Armazenamento', placeholder: 'Ex.: SSD NVMe 1 TB', icon: HardDrive },
+  { key: 'motherboard', label: 'Placa-mãe', placeholder: 'Fabricante e modelo', icon: Cpu },
+  { key: 'operating_system', label: 'Sistema operacional', placeholder: 'Ex.: Windows 11 Pro', icon: Monitor },
+];
+
+function camposVazios() {
+  return Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, '']));
+}
+
+function normalizarJogos(jogos) {
+  return Array.isArray(jogos) ? jogos : [];
+}
+
+function LogoJogo({ jogo }) {
+  const conhecido = JOGOS_CATALOGO.find((item) => item.name === jogo);
+  const mark = conhecido?.mark || jogo.slice(0, 3).toUpperCase();
+  const accent = conhecido?.accent || '#d8d8dc';
+  return (
+    <span className="jogo-marca" style={{ '--jogo-accento': accent }} aria-hidden="true">
+      <Gamepad2 size={12} />
+      <b>{mark}</b>
+    </span>
+  );
+}
+
+export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
+  const [editor, setEditor] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const [erroLocal, setErroLocal] = useState('');
+  const proximoNumero = computadores.reduce(
+    (maior, computador) => Math.max(maior, computador.machine_number),
+    0,
+  ) + 1;
+
+  function iniciarEdicao(computador = null) {
+    setErroLocal('');
+    setEditor(computador
+      ? { ...computador, games: normalizarJogos(computador.games) }
+      : { ...camposVazios(), machine_number: proximoNumero, games: [], active: true });
+  }
+
+  async function salvar(event) {
+    event.preventDefault();
+    setErroLocal('');
+    const numero = Number(editor.machine_number);
+    if (!Number.isInteger(numero) || numero < 1) {
+      setErroLocal('Informe uma numeração inteira maior que zero.');
+      return;
+    }
+    const jogos = [...new Set(editor.games)];
+
+    setSalvando(true);
+    try {
+      await onSave({
+        ...(editor.id ? { id: editor.id } : {}),
+        machine_number: numero,
+        ...Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, editor[key].trim()])),
+        games: jogos,
+        active: editor.active,
+      });
+      setEditor(null);
+    } catch (error) {
+      setErroLocal(`Não foi possível salvar o computador: ${error.message}`);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function duplicar(computador) {
+    setErroLocal('');
+    setSalvando(true);
+    try {
+      await onSave({
+        machine_number: proximoNumero,
+        ...Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, computador[key] || ''])),
+        games: [...(computador.games || [])],
+        active: true,
+      });
+    } catch (error) {
+      setErroLocal(`Não foi possível duplicar o computador: ${error.message}`);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function alternarAtivo(computador) {
+    setErroLocal('');
+    setSalvando(true);
+    try {
+      await onSave({ ...computador, active: !computador.active });
+    } catch (error) {
+      setErroLocal(`Não foi possível atualizar o computador: ${error.message}`);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function remover(computador) {
+    if (!window.confirm(`Excluir o computador ${computador.machine_number}?`)) return;
+    setErroLocal('');
+    setSalvando(true);
+    try {
+      await onDelete(computador.id);
+    } catch (error) {
+      setErroLocal(`Não foi possível excluir o computador: ${error.message}`);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <section className="painel gestao-painel computadores-painel" aria-label="Gestão de computadores">
+      <div className="lista-topo computador-cabecalho">
+        <div>
+          <span className="computador-sobretitulo"><Monitor size={14} aria-hidden="true" />INVENTÁRIO</span>
+          <h2>Computadores</h2>
+          <p>Especificações e jogos instalados por máquina.</p>
+        </div>
+        <button className="btn vermelho" type="button" onClick={() => iniciarEdicao()} disabled={salvando}>
+          <Plus size={16} aria-hidden="true" />Adicionar computador
+        </button>
+      </div>
+
+      {erroLocal ? <p className="erro-form" role="alert">{erroLocal}</p> : null}
+      {editor ? (
+        <form className="cadastro-form computador-form" onSubmit={salvar}>
+          <label className="campo computador-numero">
+            Número da máquina
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              value={editor.machine_number}
+              onChange={(event) => setEditor((atual) => ({ ...atual, machine_number: event.target.value }))}
+            />
+          </label>
+          <div className="computador-editor-grade">
+            {ESPECIFICACOES.map(({ key, label, placeholder, icon: Icon }) => (
+              <label className="campo computador-campo" key={key}>
+                <span><Icon size={15} aria-hidden="true" />{label}</span>
+                <input
+                  maxLength="120"
+                  placeholder={placeholder}
+                  value={editor[key] || ''}
+                  onChange={(event) => setEditor((atual) => ({ ...atual, [key]: event.target.value }))}
+                />
+              </label>
+            ))}
+          </div>
+          <fieldset className="jogos-selecao">
+            <legend><Gamepad2 size={16} aria-hidden="true" />Jogos instalados</legend>
+            <p className="jogos-ajuda">Selecione os jogos que estão instalados nesta máquina.</p>
+            <div className="jogos-opcoes">
+              {JOGOS_CATALOGO.map((jogo) => (
+                <label
+                  className={`jogo-opcao${editor.games.includes(jogo.name) ? ' selecionado' : ''}`}
+                  key={jogo.name}
+                >
+                  <input
+                    type="checkbox"
+                    checked={editor.games.includes(jogo.name)}
+                    onChange={() => setEditor((atual) => ({
+                      ...atual,
+                      games: atual.games.includes(jogo.name)
+                        ? atual.games.filter((item) => item !== jogo.name)
+                        : [...atual.games, jogo.name],
+                    }))}
+                  />
+                  <LogoJogo jogo={jogo.name} />
+                  <span>{jogo.name}</span>
+                </label>
+              ))}
+              {editor.games
+                .filter((nome) => !JOGOS_CATALOGO.some((jogo) => jogo.name === nome))
+                .map((nome) => (
+                  <label className="jogo-opcao legado selecionado" key={nome}>
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() => setEditor((atual) => ({
+                        ...atual,
+                        games: atual.games.filter((item) => item !== nome),
+                      }))}
+                    />
+                    <LogoJogo jogo={nome} />
+                    <span>{nome} <small>(legado)</small></span>
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+          <div className="acoes">
+            <button className="btn" type="button" onClick={() => setEditor(null)} disabled={salvando}>
+              <X size={16} aria-hidden="true" />Cancelar
+            </button>
+            <button className="btn vermelho" type="submit" disabled={salvando}>
+              {salvando ? <Power size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+              {salvando ? 'Salvando…' : 'Salvar computador'}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {computadores.length ? (
+        <div className="computadores-grade">
+          {computadores
+            .slice()
+            .sort((a, b) => a.machine_number - b.machine_number)
+            .map((computador) => {
+              const especificacoes = ESPECIFICACOES.filter(({ key }) => computador[key]);
+              return (
+                <article className={`computador-card${computador.active ? '' : ' inativo'}`} key={computador.id}>
+                  <div className="computador-card-topo">
+                    <span className="computador-icon" aria-hidden="true"><Monitor size={20} /></span>
+                    <div>
+                      <h3>Computador {computador.machine_number}</h3>
+                      {!computador.active ? <small>Inativo</small> : null}
+                    </div>
+                  </div>
+                  <h4>Especificações</h4>
+                  {especificacoes.length ? (
+                    <dl className="computador-specs">
+                      {especificacoes.map(({ key, label, icon: Icon }) => (
+                        <div key={key}>
+                          <dt><Icon size={13} aria-hidden="true" />{label}</dt>
+                          <dd>{computador[key]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="vazio">Especificações não cadastradas.</p>
+                  )}
+                  <h4><Gamepad2 size={15} aria-hidden="true" />Jogos instalados</h4>
+                  {computador.games?.length ? (
+                    <ul className="jogos-lista">
+                      {computador.games.map((jogo) => (
+                        <li key={jogo}><LogoJogo jogo={jogo} /><span>{jogo}</span></li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="vazio">Nenhum jogo cadastrado.</p>
+                  )}
+                  <div className="card-acoes">
+                    <button className="btn" type="button" onClick={() => iniciarEdicao(computador)} disabled={salvando}>
+                      <Pencil size={15} aria-hidden="true" />Editar
+                    </button>
+                    <button className="btn" type="button" onClick={() => duplicar(computador)} disabled={salvando}>
+                      <Copy size={15} aria-hidden="true" />Duplicar
+                    </button>
+                    <button
+                      className={`btn${computador.active ? ' perigo' : ''}`}
+                      type="button"
+                      onClick={() => alternarAtivo(computador)}
+                      disabled={salvando}
+                    >
+                      <Power size={15} aria-hidden="true" />{computador.active ? 'Desativar' : 'Ativar'}
+                    </button>
+                    <button className="btn perigo" type="button" onClick={() => remover(computador)} disabled={salvando}>
+                      <Trash2 size={15} aria-hidden="true" />Excluir
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+        </div>
+      ) : (
+        <p className="vazio">Nenhum computador cadastrado.</p>
+      )}
+    </section>
+  );
+}

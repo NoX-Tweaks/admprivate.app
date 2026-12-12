@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
   const carregarPerfil = useCallback(async (id, email) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('username, phone, role, is_active, is_employee')
+      .select('username, phone, role, is_active, is_employee, is_operation')
       .eq('id', id)
       .single();
     if (error) throw error;
@@ -22,6 +22,7 @@ export function AuthProvider({ children }) {
       phone: data.phone || '',
       role: data.role,
       is_employee: data.is_employee,
+      is_operation: data.is_operation,
     });
   }, []);
 
@@ -141,6 +142,7 @@ export function AuthProvider({ children }) {
           phone: perfil.phone || '',
           role: perfil.role,
           is_employee: perfil.is_employee,
+          is_operation: perfil.is_operation,
         }
         : atual
     ));

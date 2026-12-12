@@ -6,6 +6,7 @@ import {
   LogOut,
   Menu,
   Monitor,
+  Tags,
   UserRound,
   UsersRound,
   X,
@@ -16,6 +17,7 @@ import { iso } from '../lib/dates';
 import { CalendarPanel } from './CalendarPanel';
 import { SchedulePanel } from './SchedulePanel';
 import { ScheduleManagementPanel } from './ScheduleManagementPanel';
+import { ComputerManagementPanel } from './ComputerManagementPanel';
 import { DetailPanel } from './DetailPanel';
 import { AppointmentForm } from './AppointmentForm';
 import { ManagementPanel } from './ManagementPanel';
@@ -46,6 +48,7 @@ export function AgendaScreen({ modo }) {
     escala,
     funcionarios,
     maquinas,
+    categoriasMaquinas,
     loading,
     erro,
     salvar,
@@ -55,8 +58,11 @@ export function AgendaScreen({ modo }) {
     salvarHorario,
     removerHorario,
     salvarMaquina,
+    removerMaquina,
+    salvarCategoriaMaquina,
   } = useAgenda();
   const canEdit = modo === 'crud' && user.role === 'admin';
+  const canManageComputers = user.role === 'admin' || user.is_operation;
   const [aba, setAba] = useState('agenda');
   const [menuAberto, setMenuAberto] = useState(() => window.innerWidth > 760);
   const [gestaoAberta, setGestaoAberta] = useState(true);
@@ -177,9 +183,19 @@ export function AgendaScreen({ modo }) {
     agenda: 'Agenda',
     equipe: 'Equipe e usuários',
     escala: 'Gerenciar escala',
-    maquinas: 'Máquinas',
+    maquinas: 'Computadores',
+    categoriasMaquinas: 'Categorias de máquinas',
     conta: 'Minha conta',
   };
+  const iconesTitulos = {
+    agenda: CalendarDays,
+    equipe: UsersRound,
+    escala: Clock3,
+    maquinas: Monitor,
+    categoriasMaquinas: Tags,
+    conta: UserRound,
+  };
+  const IconeTitulo = iconesTitulos[aba] || CalendarDays;
   const itens = foco
     ? eventos.filter((item) => item.data === foco.data && (foco.id == null || item.id === foco.id))
     : null;
@@ -192,7 +208,7 @@ export function AgendaScreen({ modo }) {
             <img className="sidebar-logo" src={logoBase} alt="Base Gaming" />
             <div className="sidebar-titulos">
               <strong>Base Gaming</strong>
-              <span>{canEdit ? 'Painel administrativo' : 'Agenda e escala'}</span>
+              <span>{canEdit ? 'Painel administrativo' : user.is_operation ? 'Operação' : 'Agenda e escala'}</span>
             </div>
           </div>
           <button
@@ -215,7 +231,7 @@ export function AgendaScreen({ modo }) {
             <CalendarDays size={19} aria-hidden="true" />
             <span>Agenda</span>
           </button>
-          {canEdit ? (
+          {canManageComputers ? (
             <>
               <button
                 className={`sidebar-link sidebar-accordion-trigger${gestaoAberta ? ' expandido' : ''}`}
@@ -235,23 +251,36 @@ export function AgendaScreen({ modo }) {
                 inert={!gestaoAberta}
               >
                 <div className="sidebar-accordion-inner">
-                  <button
-                    className={`sidebar-link sidebar-sub-link${aba === 'equipe' ? ' selecionado' : ''}`}
-                    type="button"
-                    aria-current={aba === 'equipe' ? 'page' : undefined}
-                    onClick={() => navegar('equipe')}
-                  >
-                    <span>Equipe e usuários</span>
-                  </button>
-                  <button
-                    className={`sidebar-link sidebar-sub-link${aba === 'escala' ? ' selecionado' : ''}`}
-                    type="button"
-                    aria-current={aba === 'escala' ? 'page' : undefined}
-                    onClick={() => navegar('escala')}
-                  >
-                    <Clock3 size={17} aria-hidden="true" />
-                    <span>Gerenciar escala</span>
-                  </button>
+                  {canEdit ? (
+                    <>
+                      <button
+                        className={`sidebar-link sidebar-sub-link${aba === 'equipe' ? ' selecionado' : ''}`}
+                        type="button"
+                        aria-current={aba === 'equipe' ? 'page' : undefined}
+                        onClick={() => navegar('equipe')}
+                      >
+                        <span>Equipe e usuários</span>
+                      </button>
+                      <button
+                        className={`sidebar-link sidebar-sub-link${aba === 'categoriasMaquinas' ? ' selecionado' : ''}`}
+                        type="button"
+                        aria-current={aba === 'categoriasMaquinas' ? 'page' : undefined}
+                        onClick={() => navegar('categoriasMaquinas')}
+                      >
+                        <Tags size={17} aria-hidden="true" />
+                        <span>Categorias de máquinas</span>
+                      </button>
+                      <button
+                        className={`sidebar-link sidebar-sub-link${aba === 'escala' ? ' selecionado' : ''}`}
+                        type="button"
+                        aria-current={aba === 'escala' ? 'page' : undefined}
+                        onClick={() => navegar('escala')}
+                      >
+                        <Clock3 size={17} aria-hidden="true" />
+                        <span>Gerenciar escala</span>
+                      </button>
+                    </>
+                  ) : null}
                   <button
                     className={`sidebar-link sidebar-sub-link${aba === 'maquinas' ? ' selecionado' : ''}`}
                     type="button"
@@ -259,7 +288,7 @@ export function AgendaScreen({ modo }) {
                     onClick={() => navegar('maquinas')}
                   >
                     <Monitor size={17} aria-hidden="true" />
-                    <span>Máquinas</span>
+                    <span>Computadores</span>
                   </button>
                 </div>
               </div>
@@ -278,7 +307,9 @@ export function AgendaScreen({ modo }) {
         <div className="sidebar-rodape">
           <div className="sidebar-usuario">
             <strong>@{user.nome}</strong>
-            <span className={`papel ${user.role}`}>{canEdit ? 'Administrador' : 'Visualização'}</span>
+            <span className={`papel ${canEdit ? 'admin' : user.is_operation ? 'operacao' : 'user'}`}>
+              {canEdit ? 'Administrador' : user.is_operation ? 'Operação' : 'Visualização'}
+            </span>
           </div>
           <button className="sidebar-sair" type="button" onClick={sair}>
             <LogOut size={18} aria-hidden="true" />
@@ -290,8 +321,13 @@ export function AgendaScreen({ modo }) {
       <main className="main-area">
         <header className="content-topo">
           <div>
-            <p className="content-contexto">{canEdit ? 'GESTÃO DA OPERAÇÃO' : 'CONSULTA'}</p>
-            <h1>{titulos[aba] || titulos.agenda}</h1>
+            <p className="content-contexto">
+              {canEdit ? 'GESTÃO DA OPERAÇÃO' : user.is_operation ? 'EQUIPE DE OPERAÇÃO' : 'CONSULTA'}
+            </p>
+            <h1 className="content-title">
+              <IconeTitulo size={23} aria-hidden="true" />
+              {titulos[aba] || titulos.agenda}
+            </h1>
           </div>
         </header>
         {erro || erroSessao ? <p className="erro-form aviso-global" role="alert">{erro || erroSessao}</p> : null}
@@ -310,12 +346,18 @@ export function AgendaScreen({ modo }) {
               onSave={salvarHorario}
               onDelete={removerHorario}
             />
-          ) : aba === 'maquinas' && canEdit ? (
+          ) : aba === 'categoriasMaquinas' && canEdit ? (
             <ManagementPanel
-              tipo="maquinas"
-              itens={maquinas}
+              tipo="categorias-maquinas"
+              itens={categoriasMaquinas}
+              onSave={salvarCategoriaMaquina}
+              onToggle={salvarCategoriaMaquina}
+            />
+          ) : aba === 'maquinas' && canManageComputers ? (
+            <ComputerManagementPanel
+              computadores={maquinas}
               onSave={salvarMaquina}
-              onToggle={salvarMaquina}
+              onDelete={removerMaquina}
             />
           ) : aba === 'conta' ? (
             <AccountManagementPanel
@@ -362,7 +404,7 @@ export function AgendaScreen({ modo }) {
             key={formAberto.id ?? `novo-${formAberto.data}`}
             inicial={formAberto}
             funcionarios={funcionarios}
-            maquinas={maquinas}
+            categoriasMaquinas={categoriasMaquinas}
             onCancel={fecharForm}
             onSave={salvarForm}
           />

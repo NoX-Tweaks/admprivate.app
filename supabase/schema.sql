@@ -8,7 +8,8 @@ create table if not exists public.profiles (
   cpf text,
   role text not null check (role in ('admin', 'user')),
   is_active boolean not null default true,
-  is_employee boolean not null default false
+  is_employee boolean not null default false,
+  is_operation boolean not null default false
 );
 
 alter table public.profiles add column if not exists display_name text;
@@ -19,6 +20,7 @@ alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists phone text;
 alter table public.profiles add column if not exists is_active boolean not null default true;
 alter table public.profiles add column if not exists is_employee boolean not null default false;
+alter table public.profiles add column if not exists is_operation boolean not null default false;
 
 update public.profiles p
 set username = coalesce(
@@ -103,6 +105,71 @@ create table if not exists public.machines (
 create unique index if not exists machines_name_lower_unique
   on public.machines (lower(name));
 
+drop trigger if exists machines_sync_name on public.machines;
+drop function if exists public.sync_machine_name();
+
+alter table public.machines add column if not exists machine_number integer;
+alter table public.machines add column if not exists games text[] not null default '{}';
+alter table public.machines add column if not exists processor text not null default '';
+alter table public.machines add column if not exists gpu text not null default '';
+alter table public.machines add column if not exists ram text not null default '';
+alter table public.machines add column if not exists storage text not null default '';
+alter table public.machines add column if not exists motherboard text not null default '';
+alter table public.machines add column if not exists operating_system text not null default '';
+update public.machines
+set machine_number = (regexp_match(name, '([0-9]+)$'))[1]::integer
+where machine_number is null
+  and name ~ '[1-9][0-9]*$';
+
+with duplicate_numbers as (
+  select id, row_number() over (partition by machine_number order by created_at, id) as occurrence
+  from public.machines
+  where machine_number is not null
+)
+update public.machines machine
+set machine_number = null
+from duplicate_numbers duplicate
+where machine.id = duplicate.id and duplicate.occurrence > 1;
+
+do $$
+declare
+  machine_record record;
+  next_number integer;
+begin
+  for machine_record in
+    select id from public.machines where machine_number is null order by created_at, id
+  loop
+    select coalesce(max(machine_number), 0) + 1
+      into next_number from public.machines;
+    update public.machines set machine_number = next_number where id = machine_record.id;
+  end loop;
+end;
+$$;
+
+update public.machines
+set name = 'legacy-' || id::text
+where name is distinct from 'PC ' || machine_number::text;
+update public.machines
+set name = 'PC ' || machine_number::text
+where name is distinct from 'PC ' || machine_number::text;
+
+alter table public.machines alter column machine_number set not null;
+alter table public.machines drop constraint if exists machines_machine_number_positive;
+alter table public.machines
+  add constraint machines_machine_number_positive check (machine_number > 0);
+create unique index if not exists machines_machine_number_unique
+  on public.machines (machine_number);
+
+create table if not exists public.booking_machine_options (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists booking_machine_options_name_lower_unique
+  on public.booking_machine_options (lower(name));
+
 create table if not exists public.appointments (
   id uuid primary key default gen_random_uuid(),
   type text not null check (type in ('corujao', 'comum')),
@@ -116,6 +183,8 @@ create table if not exists public.appointments (
   responsible text not null,
   created_at timestamptz not null default now()
 );
+alter table public.appointments
+  add column if not exists attachments text[] not null default '{}';
 
 create table if not exists public.weekly_schedule (
   day smallint not null check (day between 0 and 6),
@@ -245,6 +314,23 @@ $$;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.is_active_user() to authenticated;
 
+create or replace function public.can_manage_computers()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid())
+      and is_active
+      and (role = 'admin' or is_operation)
+  );
+$$;
+
+grant execute on function public.can_manage_computers() to authenticated;
+
 create or replace function public.list_employee_profiles()
 returns table (id uuid, name text, active boolean)
 language sql
@@ -333,36 +419,46 @@ create trigger employees_sync_name
 after update of name on public.employees
 for each row execute function public.sync_employee_name();
 
-create or replace function public.sync_machine_name()
-returns trigger
-language plpgsql
-set search_path = public
-as $$
-begin
-  if old.name is distinct from new.name then
-    update public.appointments
-    set machines = array_replace(machines, old.name, new.name)
-    where old.name = any(machines);
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists machines_sync_name on public.machines;
-create trigger machines_sync_name
-after update of name on public.machines
-for each row execute function public.sync_machine_name();
-
 alter table public.profiles enable row level security;
 alter table public.employees enable row level security;
 alter table public.machines enable row level security;
+alter table public.booking_machine_options enable row level security;
 alter table public.appointments enable row level security;
 alter table public.weekly_schedule enable row level security;
 
 grant usage on schema public to authenticated;
 grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.employees, public.machines to authenticated;
+grant select, insert, update, delete on public.booking_machine_options to authenticated;
 grant select, insert, update, delete on public.appointments, public.weekly_schedule to authenticated;
+
+insert into storage.buckets (id, name, public, allowed_mime_types)
+values (
+  'appointment-attachments',
+  'appointment-attachments',
+  false,
+  array['image/jpeg', 'image/png', 'application/pdf']
+)
+on conflict (id) do update
+set public = false,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Active users read reservation attachments" on storage.objects;
+create policy "Active users read reservation attachments"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'appointment-attachments' and public.is_active_user());
+drop policy if exists "Admins upload reservation attachments" on storage.objects;
+create policy "Admins upload reservation attachments"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'appointment-attachments'
+    and public.is_admin()
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+drop policy if exists "Admins delete reservation attachments" on storage.objects;
+create policy "Admins delete reservation attachments"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'appointment-attachments' and public.is_admin());
 
 drop policy if exists "Users read own profile" on public.profiles;
 create policy "Users read own profile"
@@ -389,8 +485,18 @@ drop policy if exists "Authenticated users read machines" on public.machines;
 create policy "Authenticated users read machines"
   on public.machines for select to authenticated using (public.is_active_user());
 drop policy if exists "Admins manage machines" on public.machines;
-create policy "Admins manage machines"
+drop policy if exists "Admins and operation manage machines" on public.machines;
+create policy "Admins and operation manage machines"
   on public.machines for all to authenticated
+  using (public.can_manage_computers()) with check (public.can_manage_computers());
+
+drop policy if exists "Authenticated users read booking machine options" on public.booking_machine_options;
+create policy "Authenticated users read booking machine options"
+  on public.booking_machine_options for select to authenticated
+  using (public.is_active_user());
+drop policy if exists "Admins manage booking machine options" on public.booking_machine_options;
+create policy "Admins manage booking machine options"
+  on public.booking_machine_options for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Authenticated users read appointments" on public.appointments;
@@ -425,9 +531,19 @@ where not exists (
   select 1 from public.employees existing where lower(existing.name) = lower(seed.name)
 );
 
-insert into public.machines (name)
+insert into public.machines (name, machine_number)
+select seed.name, seed.machine_number
+from (values ('PC 1', 1), ('PC 2', 2), ('PC 3', 3)) as seed(name, machine_number)
+where not exists (
+  select 1 from public.machines existing
+  where existing.machine_number = seed.machine_number
+);
+
+insert into public.booking_machine_options (name)
 select seed.name
 from (values ('PC PRO'), ('PS5'), ('PC')) as seed(name)
 where not exists (
-  select 1 from public.machines existing where lower(existing.name) = lower(seed.name)
+  select 1
+  from public.booking_machine_options existing
+  where lower(existing.name) = lower(seed.name)
 );

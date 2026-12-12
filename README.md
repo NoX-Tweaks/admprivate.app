@@ -12,7 +12,7 @@
    where username = 'USUARIO_ESCOLHIDO';
    ```
 
-   As contas criadas pela aba **Criar conta** recebem automaticamente o papel `user`, com acesso somente de visualização. Depois de promover a primeira conta, administradores podem alterar papéis, bloquear/liberar contas e marcar funcionários na aba **Equipe e usuários**. Usuários marcados como funcionários aparecem nas opções de escala e responsáveis pelo username. A aba **Gerenciar escala** permite selecionar a semana e configurar horários e responsáveis para Abertura, Intermédio e Fechamento, com Corujão opcional em cada dia.
+   As contas criadas pela aba **Criar conta** recebem automaticamente o papel `user`, com acesso somente de visualização. Depois de promover a primeira conta, administradores podem alterar papéis, bloquear/liberar contas e marcar funcionários ou pessoas da **Operação** na aba **Equipe e usuários**. A classificação Operação permite gerir os computadores, sem conceder acesso administrativo à agenda. Usuários marcados como funcionários aparecem nas opções de escala e responsáveis pelo username. A aba **Gerenciar escala** permite selecionar a semana e configurar horários e responsáveis para Abertura, Intermédio e Fechamento, com Corujão opcional em cada dia.
 4. Copie a **Project URL** e a chave pública **anon / publishable** em **Project Settings → API**.
 5. Na raiz do projeto, crie `.env.local` com:
 
@@ -40,6 +40,16 @@ Execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **
 
 Os acessos usam Supabase Auth. O cadastro solicita nome, e-mail, CPF, telefone, usuário e senha; CPF e usuário devem ser únicos. O telefone deve incluir DDD. Se a confirmação de e-mail estiver habilitada no Supabase, a pessoa deve confirmar o endereço antes de entrar. Funcionários, máquinas, escala e agendamentos são armazenados no Supabase. Cadastros podem ser desativados sem apagar os históricos relacionados. Bloquear uma conta também impede o acesso aos dados protegidos pelas políticas RLS.
 
-Na aba **Minha conta**, cada pessoa pode atualizar o username e telefone, solicitar a alteração do e-mail (que depende da confirmação do Supabase) e trocar a senha. A escala é salva por semana; registros existentes são associados à semana atual quando a migração é executada. Os nomes e a ordem dos turnos são fixos, enquanto início, término e responsável podem variar por dia e semana. O Corujão é opcional em cada dia. Se o término for anterior ao início, o turno encerra no dia seguinte.
+### Criar contas pela tela de equipe
+
+Administradores ativos podem criar usuários na aba **Equipe e usuários**. A criação é realizada pela Edge Function `admin-create-user`, que valida a sessão e o papel do administrador antes de usar a API administrativa do Supabase. Para publicar a função, vincule o Supabase CLI ao projeto e execute:
+
+```sh
+supabase functions deploy admin-create-user
+```
+
+A função utiliza `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` no ambiente seguro do Supabase Functions. Configure esses secrets no painel de Edge Functions caso não estejam disponíveis automaticamente. **Nunca exponha a chave `service_role` no frontend ou em variáveis `VITE_*`.** As contas criadas recebem o papel inicial `user`; um administrador pode promovê-las depois.
+
+Na aba **Minha conta**, cada pessoa pode atualizar o username e telefone, solicitar a alteração do e-mail (que depende da confirmação do Supabase) e trocar a senha. Administradores gerenciam **Categorias de máquinas**, que são as opções independentes selecionáveis nas reservas. Administradores e pessoas da Operação gerenciam computadores em uma grade de cartões; cada cartão tem numeração, especificações de hardware, jogos instalados e ações para editar, duplicar ou excluir, sem vínculo com as reservas. Reservas comuns e Corujões aceitam anexos JPG, JPEG, PNG e PDF guardados em bucket privado do Supabase Storage. A escala é salva por semana; registros existentes são associados à semana atual quando a migração é executada. Os nomes e a ordem dos turnos são fixos, enquanto início, término e responsável podem variar por dia e semana. O Corujão é opcional em cada dia. Se o término for anterior ao início, o turno encerra no dia seguinte.
 
 Agendamentos e escala que já estavam salvos no `localStorage` do navegador não são importados automaticamente; faça uma cópia antes da configuração se precisar migrar esses dados.
