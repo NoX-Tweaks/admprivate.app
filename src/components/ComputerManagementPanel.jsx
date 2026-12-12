@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import {
   BadgeCheck,
+  Check,
   Copy,
   Cpu,
   Filter,
@@ -53,6 +54,7 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
   const [editor, setEditor] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [erroLocal, setErroLocal] = useState('');
+  const [jogoEditando, setJogoEditando] = useState(null);
   const [filtroClassificacao, setFiltroClassificacao] = useState('todas');
   const [filtroJogo, setFiltroJogo] = useState('todos');
   const [filtroAtividade, setFiltroAtividade] = useState('todos');
@@ -93,6 +95,7 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
 
   function iniciarEdicao(computador = null) {
     setErroLocal('');
+    setJogoEditando(null);
     setEditor(computador
       ? {
         ...camposVazios(),
@@ -103,9 +106,55 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
       : { ...camposVazios(), machine_number: proximoNumero, games: [], active: true });
   }
 
+  function iniciarEdicaoJogo(index, nome) {
+    setErroLocal('');
+    setJogoEditando({ index, nome });
+  }
+
+  function cancelarEdicaoNomeJogo() {
+    setJogoEditando(null);
+    setErroLocal('');
+  }
+
+  function aplicarNomeJogo() {
+    const nome = jogoEditando.nome.trim();
+    if (!nome) {
+      setErroLocal('O nome do jogo não pode ficar vazio.');
+      return;
+    }
+    if (editor.games.some((jogo, index) => (
+      index !== jogoEditando.index
+      && jogo.toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR')
+    ))) {
+      setErroLocal('Esse nome já está sendo usado nesta máquina.');
+      return;
+    }
+    setEditor((atual) => ({
+      ...atual,
+      games: atual.games.map((jogo, index) => (index === jogoEditando.index ? nome : jogo)),
+    }));
+    setJogoEditando(null);
+    setErroLocal('');
+  }
+
+  function alternarJogo(nome) {
+    setJogoEditando(null);
+    setErroLocal('');
+    setEditor((atual) => ({
+      ...atual,
+      games: atual.games.includes(nome)
+        ? atual.games.filter((item) => item !== nome)
+        : [...atual.games, nome],
+    }));
+  }
+
   async function salvar(event) {
     event.preventDefault();
     setErroLocal('');
+    if (jogoEditando) {
+      setErroLocal('Aplique ou cancele a edição do nome do jogo antes de salvar a máquina.');
+      return;
+    }
     const numero = Number(editor.machine_number);
     if (!Number.isInteger(numero) || numero < 1) {
       setErroLocal('Informe uma numeração inteira maior que zero.');
@@ -278,42 +327,133 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
               </div>
               <fieldset className="jogos-selecao">
                 <legend><Gamepad2 size={16} aria-hidden="true" />Jogos instalados</legend>
-                <p className="jogos-ajuda">Selecione os jogos que estão instalados nesta máquina.</p>
+                <p className="jogos-ajuda">Selecione os jogos instalados. Use o lápis para editar um nome.</p>
                 <div className="jogos-opcoes">
-                  {JOGOS_CATALOGO.map((jogo) => (
-                    <label
-                      className={`jogo-opcao${editor.games.includes(jogo.name) ? ' selecionado' : ''}`}
-                      key={jogo.name}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={editor.games.includes(jogo.name)}
-                        onChange={() => setEditor((atual) => ({
-                          ...atual,
-                          games: atual.games.includes(jogo.name)
-                            ? atual.games.filter((item) => item !== jogo.name)
-                            : [...atual.games, jogo.name],
-                        }))}
-                      />
-                      <LogoJogo jogo={jogo.name} />
-                      <span>{jogo.name}</span>
-                    </label>
-                  ))}
+                  {JOGOS_CATALOGO.map((jogo) => {
+                    const index = editor.games.indexOf(jogo.name);
+                    return (
+                      <div className="jogo-opcao-linha" key={jogo.name}>
+                        {jogoEditando?.index === index && index !== -1 ? (
+                          <div className="jogo-opcao jogo-opcao-editor">
+                            <LogoJogo jogo={jogo.name} />
+                            <input
+                              className="jogo-nome-editor"
+                              aria-label="Novo nome do jogo"
+                              maxLength={80}
+                              autoFocus
+                              value={jogoEditando.nome}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  aplicarNomeJogo();
+                                } else if (event.key === 'Escape') {
+                                  event.stopPropagation();
+                                  cancelarEdicaoNomeJogo();
+                                }
+                              }}
+                              onChange={(event) => setJogoEditando((atual) => ({
+                                ...atual,
+                                nome: event.target.value,
+                              }))}
+                            />
+                            <span className="jogo-opcao-acoes">
+                              <button className="jogo-editar" type="button" aria-label="Aplicar nome" onClick={aplicarNomeJogo}>
+                                <Check size={15} aria-hidden="true" />
+                              </button>
+                              <button className="jogo-editar" type="button" aria-label="Cancelar edição do nome" onClick={cancelarEdicaoNomeJogo}>
+                                <X size={15} aria-hidden="true" />
+                              </button>
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <label className={`jogo-opcao${index !== -1 ? ' selecionado' : ''}`}>
+                              <input
+                                type="checkbox"
+                                checked={index !== -1}
+                                disabled={jogoEditando !== null}
+                                onChange={() => alternarJogo(jogo.name)}
+                              />
+                              <LogoJogo jogo={jogo.name} />
+                              <span>{jogo.name}</span>
+                            </label>
+                            {index !== -1 ? (
+                              <button
+                                className="jogo-editar"
+                                type="button"
+                                aria-label={`Editar nome de ${jogo.name}`}
+                                disabled={jogoEditando !== null}
+                                onClick={() => iniciarEdicaoJogo(index, jogo.name)}
+                              >
+                                <Pencil size={14} aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
                   {editor.games
-                    .filter((nome) => !JOGOS_CATALOGO.some((jogo) => jogo.name === nome))
-                    .map((nome) => (
-                      <label className="jogo-opcao legado selecionado" key={nome}>
-                        <input
-                          type="checkbox"
-                          checked
-                          onChange={() => setEditor((atual) => ({
-                            ...atual,
-                            games: atual.games.filter((item) => item !== nome),
-                          }))}
-                        />
-                        <LogoJogo jogo={nome} />
-                        <span>{nome} <small>(legado)</small></span>
-                      </label>
+                    .map((nome, index) => ({ nome, index: editor.games.indexOf(nome) }))
+                    .filter(({ nome }) => !JOGOS_CATALOGO.some((jogo) => jogo.name === nome))
+                    .map(({ nome, index }) => (
+                      <div className="jogo-opcao-linha" key={nome}>
+                        {jogoEditando?.index === index ? (
+                          <div className="jogo-opcao jogo-opcao-editor legado">
+                            <LogoJogo jogo={nome} />
+                            <input
+                              className="jogo-nome-editor"
+                              aria-label="Novo nome do jogo"
+                              maxLength={80}
+                              autoFocus
+                              value={jogoEditando.nome}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  aplicarNomeJogo();
+                                } else if (event.key === 'Escape') {
+                                  event.stopPropagation();
+                                  cancelarEdicaoNomeJogo();
+                                }
+                              }}
+                              onChange={(event) => setJogoEditando((atual) => ({
+                                ...atual,
+                                nome: event.target.value,
+                              }))}
+                            />
+                            <span className="jogo-opcao-acoes">
+                              <button className="jogo-editar" type="button" aria-label="Aplicar nome" onClick={aplicarNomeJogo}>
+                                <Check size={15} aria-hidden="true" />
+                              </button>
+                              <button className="jogo-editar" type="button" aria-label="Cancelar edição do nome" onClick={cancelarEdicaoNomeJogo}>
+                                <X size={15} aria-hidden="true" />
+                              </button>
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <label className="jogo-opcao legado selecionado">
+                              <input
+                                type="checkbox"
+                                checked
+                                disabled={jogoEditando !== null}
+                                onChange={() => alternarJogo(nome)}
+                              />
+                              <LogoJogo jogo={nome} />
+                              <span>{nome}</span>
+                            </label>
+                            <button
+                              className="jogo-editar"
+                              type="button"
+                              aria-label={`Editar nome de ${nome}`}
+                              disabled={jogoEditando !== null}
+                              onClick={() => iniciarEdicaoJogo(index, nome)}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     ))}
                 </div>
               </fieldset>
@@ -323,7 +463,7 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
               <button className="btn" type="button" onClick={() => setEditor(null)} disabled={salvando}>
                 Cancelar
               </button>
-              <button className="btn vermelho" type="submit" disabled={salvando}>
+              <button className="btn vermelho" type="submit" disabled={salvando || jogoEditando !== null}>
                 {salvando ? <Power size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
                 {salvando ? 'Salvando…' : 'Salvar computador'}
               </button>

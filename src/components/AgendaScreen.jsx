@@ -1,11 +1,14 @@
 import { useCallback, useState } from 'react';
 import {
   CalendarDays,
+  BookOpenText,
   ChevronDown,
   Clock3,
+  Gamepad2,
   LogOut,
   Menu,
   Monitor,
+  Package,
   Tags,
   UserRound,
   UsersRound,
@@ -23,6 +26,9 @@ import { AppointmentForm } from './AppointmentForm';
 import { ManagementPanel } from './ManagementPanel';
 import { UserManagementPanel } from './UserManagementPanel';
 import { AccountManagementPanel } from './AccountManagementPanel';
+import { ConsoleManagementPanel } from './ConsoleManagementPanel';
+import { SaqPanel } from './SaqPanel';
+import { InventoryManagementPanel } from './InventoryManagementPanel';
 import logoBase from '../../logobase.png';
 
 function revelarDetalhe() {
@@ -193,6 +199,9 @@ export function AgendaScreen({ modo }) {
     equipe: 'Equipe e usuários',
     escala: 'Gerenciar escala',
     maquinas: 'Computadores',
+    consoles: 'Consoles PS5',
+    saq: 'SAQ · Dúvidas e orientações',
+    inventario: 'Inventário de equipamentos',
     categoriasMaquinas: 'Categorias de máquinas',
     conta: 'Minha conta',
   };
@@ -201,6 +210,9 @@ export function AgendaScreen({ modo }) {
     equipe: UsersRound,
     escala: Clock3,
     maquinas: Monitor,
+    consoles: Gamepad2,
+    saq: BookOpenText,
+    inventario: Package,
     categoriasMaquinas: Tags,
     conta: UserRound,
   };
@@ -299,10 +311,39 @@ export function AgendaScreen({ modo }) {
                     <Monitor size={17} aria-hidden="true" />
                     <span>Computadores</span>
                   </button>
+                  <button
+                    className={`sidebar-link sidebar-sub-link${aba === 'consoles' ? ' selecionado' : ''}`}
+                    type="button"
+                    aria-current={aba === 'consoles' ? 'page' : undefined}
+                    onClick={() => navegar('consoles')}
+                  >
+                    <Gamepad2 size={17} aria-hidden="true" />
+                    <span>Consoles</span>
+                  </button>
+                  <button
+                    className={`sidebar-link sidebar-sub-link${aba === 'inventario' ? ' selecionado' : ''}`}
+                    type="button"
+                    aria-current={aba === 'inventario' ? 'page' : undefined}
+                    onClick={() => navegar('inventario')}
+                  >
+                    <Package size={17} aria-hidden="true" />
+                    <span>Inventário</span>
+                  </button>
                 </div>
               </div>
             </>
           ) : null}
+        </nav>
+        <div className="sidebar-secondary">
+          <button
+            className={`sidebar-link${aba === 'saq' ? ' selecionado' : ''}`}
+            type="button"
+            aria-current={aba === 'saq' ? 'page' : undefined}
+            onClick={() => navegar('saq')}
+          >
+            <BookOpenText size={19} aria-hidden="true" />
+            <span>SAQ · Ajuda</span>
+          </button>
           <button
             className={`sidebar-link${aba === 'conta' ? ' selecionado' : ''}`}
             type="button"
@@ -312,7 +353,7 @@ export function AgendaScreen({ modo }) {
             <UserRound size={19} aria-hidden="true" />
             <span>Minha conta</span>
           </button>
-        </nav>
+        </div>
         <div className="sidebar-rodape">
           <div className="sidebar-usuario">
             <strong>@{user.nome}</strong>
@@ -366,6 +407,12 @@ export function AgendaScreen({ modo }) {
               onSave={salvarMaquina}
               onDelete={removerMaquina}
             />
+          ) : aba === 'consoles' && canManageComputers ? (
+            <ConsoleManagementPanel />
+          ) : aba === 'inventario' && canManageComputers ? (
+            <InventoryManagementPanel />
+          ) : aba === 'saq' ? (
+            <SaqPanel isAdmin={canEdit} userId={user.id} />
           ) : aba === 'conta' ? (
             <AccountManagementPanel
               user={user}
@@ -405,6 +452,9 @@ export function AgendaScreen({ modo }) {
             </div>
           )}
         </div>
+        <footer className="app-footer">
+          Todos os Direitos reservados à; AGENCIA BASE COMUNICACAO E EVENTOS LTDA · CNPJ 36.922.053/0001-07
+        </footer>
 
         {formAberto ? (
           <AppointmentForm

@@ -135,11 +135,9 @@ export function LoginScreen() {
         <span className="login-forma-losango" />
         <span className="login-forma-ponto" />
       </div>
-      <form className="login-card" onSubmit={aba === 'entrar' ? enviar : criarConta}>
-        <div className="marca-bloco">
-          <span className="marca login-marca" aria-hidden="true">
-            <img src={logoBase} alt="" />
-          </span>
+      <form className="login-form" onSubmit={aba === 'entrar' ? enviar : criarConta}>
+        <div className="login-brand">
+          <img className="login-logo" src={logoBase} alt="Logomarca da Base" />
           <div>
             <h1>Base Gaming</h1>
             <p>Gestão da sua operação gaming</p>

@@ -169,6 +169,52 @@ alter table public.machines
 create unique index if not exists machines_machine_number_unique
   on public.machines (machine_number);
 
+create table if not exists public.consoles (
+  id uuid primary key default gen_random_uuid(),
+  console_number integer not null check (console_number > 0),
+  console_type text not null default 'PS5' check (console_type = 'PS5'),
+  games text[] not null default '{}',
+  notes text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists consoles_console_number_unique
+  on public.consoles (console_number);
+
+create table if not exists public.equipment_inventory (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null default 'Outros',
+  quantity integer not null default 1 check (quantity > 0),
+  condition_status text not null default 'Bom'
+    check (condition_status in ('Novo', 'Bom', 'Atenção', 'Danificado')),
+  location text not null default '',
+  notes text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.saq_modules (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text not null default '',
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.saq_articles (
+  id uuid primary key default gen_random_uuid(),
+  module_id uuid not null references public.saq_modules (id) on delete cascade,
+  title text not null,
+  description text not null default '',
+  error_type text not null default 'Outro',
+  images text[] not null default '{}',
+  links text[] not null default '{}',
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.booking_machine_options (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -448,6 +494,10 @@ for each row execute function public.sync_employee_name();
 alter table public.profiles enable row level security;
 alter table public.employees enable row level security;
 alter table public.machines enable row level security;
+alter table public.consoles enable row level security;
+alter table public.equipment_inventory enable row level security;
+alter table public.saq_modules enable row level security;
+alter table public.saq_articles enable row level security;
 alter table public.booking_machine_options enable row level security;
 alter table public.appointments enable row level security;
 alter table public.weekly_schedule enable row level security;
@@ -455,6 +505,8 @@ alter table public.weekly_schedule enable row level security;
 grant usage on schema public to authenticated;
 grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.employees, public.machines to authenticated;
+grant select, insert, update, delete on public.consoles, public.equipment_inventory to authenticated;
+grant select, insert, update, delete on public.saq_modules, public.saq_articles to authenticated;
 grant select, insert, update, delete on public.booking_machine_options to authenticated;
 grant select, insert, update, delete on public.appointments, public.weekly_schedule to authenticated;
 
@@ -468,6 +520,19 @@ values (
 on conflict (id) do update
 set public = false,
     allowed_mime_types = excluded.allowed_mime_types;
+
+insert into storage.buckets (id, name, public, allowed_mime_types, file_size_limit)
+values (
+  'saq-article-images',
+  'saq-article-images',
+  false,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  8388608
+)
+on conflict (id) do update
+set public = false,
+    allowed_mime_types = excluded.allowed_mime_types,
+    file_size_limit = excluded.file_size_limit;
 
 drop policy if exists "Active users read reservation attachments" on storage.objects;
 create policy "Active users read reservation attachments"
@@ -487,6 +552,23 @@ drop policy if exists "Admins and employees delete reservation attachments" on s
 create policy "Admins and employees delete reservation attachments"
   on storage.objects for delete to authenticated
   using (bucket_id = 'appointment-attachments' and public.can_manage_appointments());
+
+drop policy if exists "Active users read SAQ article images" on storage.objects;
+create policy "Active users read SAQ article images"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'saq-article-images' and public.is_active_user());
+drop policy if exists "Admins upload SAQ article images" on storage.objects;
+create policy "Admins upload SAQ article images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'saq-article-images'
+    and public.is_admin()
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+drop policy if exists "Admins delete SAQ article images" on storage.objects;
+create policy "Admins delete SAQ article images"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'saq-article-images' and public.is_admin());
 
 drop policy if exists "Users read own profile" on public.profiles;
 create policy "Users read own profile"
@@ -517,6 +599,38 @@ drop policy if exists "Admins and operation manage machines" on public.machines;
 create policy "Admins and operation manage machines"
   on public.machines for all to authenticated
   using (public.can_manage_computers()) with check (public.can_manage_computers());
+
+drop policy if exists "Active users read consoles" on public.consoles;
+create policy "Active users read consoles"
+  on public.consoles for select to authenticated using (public.is_active_user());
+drop policy if exists "Authorized staff manage consoles" on public.consoles;
+create policy "Authorized staff manage consoles"
+  on public.consoles for all to authenticated
+  using (public.can_manage_computers()) with check (public.can_manage_computers());
+
+drop policy if exists "Active users read equipment inventory" on public.equipment_inventory;
+create policy "Active users read equipment inventory"
+  on public.equipment_inventory for select to authenticated using (public.is_active_user());
+drop policy if exists "Authorized staff manage equipment inventory" on public.equipment_inventory;
+create policy "Authorized staff manage equipment inventory"
+  on public.equipment_inventory for all to authenticated
+  using (public.can_manage_computers()) with check (public.can_manage_computers());
+
+drop policy if exists "Active users read SAQ modules" on public.saq_modules;
+create policy "Active users read SAQ modules"
+  on public.saq_modules for select to authenticated using (public.is_active_user());
+drop policy if exists "Admins manage SAQ modules" on public.saq_modules;
+create policy "Admins manage SAQ modules"
+  on public.saq_modules for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "Active users read SAQ articles" on public.saq_articles;
+create policy "Active users read SAQ articles"
+  on public.saq_articles for select to authenticated using (public.is_active_user());
+drop policy if exists "Admins manage SAQ articles" on public.saq_articles;
+create policy "Admins manage SAQ articles"
+  on public.saq_articles for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Authenticated users read booking machine options" on public.booking_machine_options;
 create policy "Authenticated users read booking machine options"
