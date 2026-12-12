@@ -229,6 +229,22 @@ textarea { resize: vertical; }
 .cadastro-item small { color: var(--mudo); }
 .cadastro-item.inativo { opacity: 0.68; }
 .lista-cadastros { margin-top: 14px; }
+.lista-usuarios { margin-top: 14px; }
+.usuario-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  background: var(--elev);
+  border-radius: 10px;
+}
+.usuario-item.inativo { opacity: 0.68; }
+.usuario-dados { display: grid; gap: 3px; min-width: 0; }
+.usuario-dados span, .usuario-dados small { color: var(--mudo); }
+.usuario-acoes { display: flex; align-items: end; gap: 10px; }
+.usuario-acoes .campo { min-width: 175px; }
+.usuario-acoes .btn { white-space: nowrap; }
 .esq { border-top: 3px solid var(--vermelho); }
 .escala-painel { border-top: 3px solid var(--azul); }
 .det { border-top: 3px solid var(--vermelho); }
@@ -410,6 +426,8 @@ legend { color: var(--mudo); padding: 0 4px; font-size: 0.85rem; }
   .nav-abas .btn { flex: 1; }
   .sessao-usuario { width: 100%; justify-content: space-between; }
   .cadastro-item { align-items: flex-start; flex-direction: column; }
+  .usuario-item, .usuario-acoes { align-items: stretch; flex-direction: column; }
+  .usuario-acoes .campo { min-width: 0; }
   .dia { aspect-ratio: auto; min-height: 48px; }
   .dsem { font-size: 0.68rem; }
   .topo { flex-wrap: wrap; }

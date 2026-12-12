@@ -2,34 +2,43 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  display_name text not null,
+  username text not null,
+  phone text not null default '',
   cpf text,
-  username text,
-  role text not null check (role in ('admin', 'user'))
+  role text not null check (role in ('admin', 'user')),
+  is_active boolean not null default true
 );
 
 alter table public.profiles add column if not exists display_name text;
-update public.profiles p
-set display_name = coalesce(
-  nullif(btrim(u.raw_user_meta_data ->> 'display_name'), ''),
-  nullif(btrim(u.email), ''),
-  'Usuário'
-)
-from auth.users u
-where p.id = u.id
-  and nullif(btrim(p.display_name), '') is null;
-alter table public.profiles alter column display_name set not null;
-
+alter table public.profiles alter column display_name drop not null;
 alter table public.profiles add column if not exists cpf text;
 alter table public.profiles add column if not exists username text;
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists is_active boolean not null default true;
+
+update public.profiles p
+set username = coalesce(
+  nullif(lower(btrim(p.username)), ''),
+  nullif(lower(btrim(u.raw_user_meta_data ->> 'username')), ''),
+  'user_' || left(replace(p.id::text, '-', ''), 16)
+)
+from auth.users u
+where p.id = u.id;
+update public.profiles
+set phone = regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g');
+alter table public.profiles alter column username set not null;
+alter table public.profiles alter column phone set default '';
+alter table public.profiles alter column phone set not null;
 
 alter table public.profiles drop constraint if exists profiles_cpf_format;
 alter table public.profiles
   add constraint profiles_cpf_format check (cpf is null or cpf ~ '^[0-9]{11}$');
 alter table public.profiles drop constraint if exists profiles_username_format;
 alter table public.profiles
-  add constraint profiles_username_format
-  check (username is null or username ~ '^[a-z0-9_.-]{3,30}$');
+  add constraint profiles_username_format check (username ~ '^[a-z0-9_.-]{3,30}$');
+alter table public.profiles drop constraint if exists profiles_phone_format;
+alter table public.profiles
+  add constraint profiles_phone_format check (phone = '' or phone ~ '^[0-9]{10,15}$');
 
 create unique index if not exists profiles_cpf_unique
   on public.profiles (cpf) where cpf is not null;
@@ -43,22 +52,22 @@ security definer
 set search_path = ''
 as $$
 declare
-  profile_name text := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), '');
   profile_cpf text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'cpf', ''), '[^0-9]', '', 'g');
   profile_username text := lower(btrim(coalesce(new.raw_user_meta_data ->> 'username', '')));
+  profile_phone text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'phone', ''), '[^0-9]', '', 'g');
 begin
-  if profile_name is null then
-    raise exception 'Nome é obrigatório.';
-  end if;
   if profile_cpf !~ '^[0-9]{11}$' then
     raise exception 'CPF inválido.';
   end if;
   if profile_username !~ '^[a-z0-9_.-]{3,30}$' then
     raise exception 'Usuário inválido.';
   end if;
+  if profile_phone !~ '^[0-9]{10,15}$' then
+    raise exception 'Telefone inválido.';
+  end if;
 
-  insert into public.profiles (id, display_name, cpf, username, role)
-  values (new.id, profile_name, profile_cpf, profile_username, 'user');
+  insert into public.profiles (id, username, phone, cpf, role)
+  values (new.id, profile_username, profile_phone, profile_cpf, 'user');
   return new;
 end;
 $$;
@@ -119,11 +128,25 @@ set search_path = public
 as $$
   select exists (
     select 1 from public.profiles
-    where id = (select auth.uid()) and role = 'admin'
+    where id = (select auth.uid()) and role = 'admin' and is_active
+  );
+$$;
+
+create or replace function public.is_active_user()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and is_active
   );
 $$;
 
 grant execute on function public.is_admin() to authenticated;
+grant execute on function public.is_active_user() to authenticated;
 
 create or replace function public.sync_employee_name()
 returns trigger
@@ -171,7 +194,7 @@ alter table public.appointments enable row level security;
 alter table public.weekly_schedule enable row level security;
 
 grant usage on schema public to authenticated;
-grant select on public.profiles to authenticated;
+grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.employees, public.machines to authenticated;
 grant select, insert, update, delete on public.appointments, public.weekly_schedule to authenticated;
 
@@ -179,10 +202,18 @@ drop policy if exists "Users read own profile" on public.profiles;
 create policy "Users read own profile"
   on public.profiles for select to authenticated
   using (id = (select auth.uid()));
+drop policy if exists "Admins read all profiles" on public.profiles;
+create policy "Admins read all profiles"
+  on public.profiles for select to authenticated
+  using (public.is_admin());
+drop policy if exists "Admins update profiles" on public.profiles;
+create policy "Admins update profiles"
+  on public.profiles for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Authenticated users read employees" on public.employees;
 create policy "Authenticated users read employees"
-  on public.employees for select to authenticated using (true);
+  on public.employees for select to authenticated using (public.is_active_user());
 drop policy if exists "Admins manage employees" on public.employees;
 create policy "Admins manage employees"
   on public.employees for all to authenticated
@@ -190,7 +221,7 @@ create policy "Admins manage employees"
 
 drop policy if exists "Authenticated users read machines" on public.machines;
 create policy "Authenticated users read machines"
-  on public.machines for select to authenticated using (true);
+  on public.machines for select to authenticated using (public.is_active_user());
 drop policy if exists "Admins manage machines" on public.machines;
 create policy "Admins manage machines"
   on public.machines for all to authenticated
@@ -198,7 +229,7 @@ create policy "Admins manage machines"
 
 drop policy if exists "Authenticated users read appointments" on public.appointments;
 create policy "Authenticated users read appointments"
-  on public.appointments for select to authenticated using (true);
+  on public.appointments for select to authenticated using (public.is_active_user());
 drop policy if exists "Admins insert appointments" on public.appointments;
 create policy "Admins insert appointments"
   on public.appointments for insert to authenticated with check (public.is_admin());
@@ -212,7 +243,7 @@ create policy "Admins delete appointments"
 
 drop policy if exists "Authenticated users read schedule" on public.weekly_schedule;
 create policy "Authenticated users read schedule"
-  on public.weekly_schedule for select to authenticated using (true);
+  on public.weekly_schedule for select to authenticated using (public.is_active_user());
 drop policy if exists "Admins manage schedule" on public.weekly_schedule;
 create policy "Admins manage schedule"
   on public.weekly_schedule for all to authenticated

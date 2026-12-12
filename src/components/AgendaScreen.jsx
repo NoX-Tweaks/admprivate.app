@@ -7,6 +7,7 @@ import { SchedulePanel } from './SchedulePanel';
 import { DetailPanel } from './DetailPanel';
 import { AppointmentForm } from './AppointmentForm';
 import { ManagementPanel } from './ManagementPanel';
+import { UserManagementPanel } from './UserManagementPanel';
 
 function revelarDetalhe() {
   if (window.innerWidth > 980) return;
@@ -145,6 +146,7 @@ export function AgendaScreen({ modo }) {
             <button className={`btn${aba === 'agenda' ? ' selecionado' : ''}`} onClick={() => setAba('agenda')} type="button">Agenda</button>
             <button className={`btn${aba === 'funcionarios' ? ' selecionado' : ''}`} onClick={() => setAba('funcionarios')} type="button">Funcionários</button>
             <button className={`btn${aba === 'maquinas' ? ' selecionado' : ''}`} onClick={() => setAba('maquinas')} type="button">Máquinas</button>
+            <button className={`btn${aba === 'usuarios' ? ' selecionado' : ''}`} onClick={() => setAba('usuarios')} type="button">Usuários</button>
           </nav>
         ) : null}
         <div className="sessao-usuario">
@@ -173,6 +175,8 @@ export function AgendaScreen({ modo }) {
           onSave={salvarMaquina}
           onToggle={salvarMaquina}
         />
+      ) : aba === 'usuarios' && canEdit ? (
+        <UserManagementPanel currentUserId={user.id} />
       ) : (
         <div className="app-grid">
           <CalendarPanel

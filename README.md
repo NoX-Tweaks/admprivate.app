@@ -12,7 +12,7 @@
    where username = 'USUARIO_ESCOLHIDO';
    ```
 
-   As contas criadas pela aba **Criar conta** recebem automaticamente o papel `user`, com acesso somente de visualização. Apenas um administrador deve promover uma conta para `admin`.
+   As contas criadas pela aba **Criar conta** recebem automaticamente o papel `user`, com acesso somente de visualização. Depois de promover a primeira conta, administradores podem alterar papéis e bloquear/liberar contas na aba **Usuários**.
 4. Copie a **Project URL** e a chave pública **anon / publishable** em **Project Settings → API**.
 5. Na raiz do projeto, crie `.env.local` com:
 
@@ -36,8 +36,8 @@ O `.env.local` é usado apenas no desenvolvimento local e não deve ser enviado 
 
 A URL do projeto e a chave `anon`/`publishable` são usadas pelo navegador e, portanto, não são segredos. A chave `service_role` é secreta: nunca a cadastre com prefixo `VITE_` nem a exponha no frontend. Mantenha o acesso aos dados protegido pelas políticas RLS do Supabase.
 
-Se o login retornar `column profiles.display_name does not exist`, execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação. O script adiciona a coluna ausente e preenche os perfis existentes antes de continuar.
+Execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação para aplicar as alterações de telefone e status de acesso. O perfil é carregado pelo `username`; a coluna `display_name` não é necessária. Contas já existentes recebem um username de recuperação apenas se ainda não tiverem um.
 
-Os acessos usam Supabase Auth. O cadastro solicita nome, e-mail, CPF, usuário e senha; CPF e usuário devem ser únicos. Se a confirmação de e-mail estiver habilitada no Supabase, a pessoa deve confirmar o endereço antes de entrar. Funcionários, máquinas, escala e agendamentos são armazenados no Supabase. Cadastros podem ser desativados sem apagar os históricos relacionados.
+Os acessos usam Supabase Auth. O cadastro solicita nome, e-mail, CPF, telefone, usuário e senha; CPF e usuário devem ser únicos. O telefone deve incluir DDD. Se a confirmação de e-mail estiver habilitada no Supabase, a pessoa deve confirmar o endereço antes de entrar. Funcionários, máquinas, escala e agendamentos são armazenados no Supabase. Cadastros podem ser desativados sem apagar os históricos relacionados. Bloquear uma conta também impede o acesso aos dados protegidos pelas políticas RLS.
 
 Agendamentos e escala que já estavam salvos no `localStorage` do navegador não são importados automaticamente; faça uma cópia antes da configuração se precisar migrar esses dados.

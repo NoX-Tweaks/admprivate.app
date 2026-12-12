@@ -34,6 +34,7 @@ export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [nome, setNome] = useState('');
   const [cpf, setCpf] = useState('');
+  const [telefone, setTelefone] = useState('');
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
@@ -70,8 +71,13 @@ export function LoginScreen() {
     setErro('');
     setSucesso('');
 
-    if (!nome.trim() || !email.trim() || !cpfValido(cpf) || !usuario.trim() || !senha) {
-      setErro('Preencha todos os campos e informe um CPF válido.');
+    if (!nome.trim() || !email.trim() || !cpfValido(cpf) || !telefone.trim() || !usuario.trim() || !senha) {
+      setErro('Preencha todos os campos e confira o CPF e o telefone.');
+      return;
+    }
+    const telefoneLimpo = telefone.replace(/\D/g, '');
+    if (telefoneLimpo.length < 10 || telefoneLimpo.length > 15) {
+      setErro('Informe um telefone válido, com DDD.');
       return;
     }
     if (!/^[a-z0-9_.-]{3,30}$/i.test(usuario.trim())) {
@@ -89,7 +95,7 @@ export function LoginScreen() {
 
     setEnviando(true);
     try {
-      const resultado = await registrar({ email, nome, cpf, usuario, senha });
+      const resultado = await registrar({ email, nome, cpf, telefone, usuario, senha });
       if (resultado.error) {
         setErro(`Não foi possível criar a conta: ${resultado.error}`);
       } else if (resultado.precisaConfirmarEmail) {
@@ -191,6 +197,20 @@ export function LoginScreen() {
                   placeholder="000.000.000-00"
                   value={cpf}
                   onChange={(event) => setCpf(formatarCpf(event.target.value))}
+                  required
+                />
+              </label>
+              <label className="campo">
+                Telefone
+                <input
+                  name="telefone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={20}
+                  placeholder="(00) 00000-0000"
+                  value={telefone}
+                  onChange={(event) => setTelefone(event.target.value)}
                   required
                 />
               </label>

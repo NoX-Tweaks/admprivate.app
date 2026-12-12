@@ -10,11 +10,12 @@ export function AuthProvider({ children }) {
   const carregarPerfil = useCallback(async (id, email) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('display_name, role')
+      .select('username, role, is_active')
       .eq('id', id)
       .single();
     if (error) throw error;
-    setUser({ nome: data.display_name || email, email, role: data.role });
+    if (!data.is_active) throw new Error('Sua conta está bloqueada. Peça ao administrador para liberar o acesso.');
+    setUser({ id, nome: data.username || email, email, role: data.role });
   }, []);
 
   useEffect(() => {
@@ -75,7 +76,7 @@ export function AuthProvider({ children }) {
     }
   }, [carregarPerfil]);
 
-  const registrar = useCallback(async ({ email, nome, cpf, usuario, senha }) => {
+  const registrar = useCallback(async ({ email, nome, cpf, telefone, usuario, senha }) => {
     const { data, error } = await supabase.auth.signUp({
       email: String(email).trim(),
       password: senha,
@@ -83,6 +84,7 @@ export function AuthProvider({ children }) {
         data: {
           display_name: String(nome).trim(),
           cpf: String(cpf).replace(/\D/g, ''),
+          phone: String(telefone).replace(/\D/g, ''),
           username: String(usuario).trim().toLowerCase(),
         },
       },
