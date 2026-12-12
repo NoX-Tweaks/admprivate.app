@@ -133,6 +133,9 @@ export function LoginScreen() {
       />
     </label>
   );
+  const mensagemConfiguracao = import.meta.env.DEV
+    ? 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY (ou VITE_SUPABASE_ANON_KEY) no arquivo .env.local e reinicie o servidor.'
+    : 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY (ou VITE_SUPABASE_ANON_KEY) em Settings → Environment Variables na Vercel e faça um novo deploy.';
 
   return (
     <main className="login-pagina">
@@ -225,9 +228,7 @@ export function LoginScreen() {
         {sucesso ? <p className="sucesso-form" role="status">{sucesso}</p> : null}
 
         {!supabaseConfigured ? (
-          <p className="erro-form" role="alert">
-            Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY (ou VITE_SUPABASE_ANON_KEY) no arquivo .env.local e reinicie o servidor.
-          </p>
+          <p className="erro-form" role="alert">{mensagemConfiguracao}</p>
         ) : null}
         <button className="btn vermelho largo auth-submit" type="submit" disabled={!supabaseConfigured || enviando}>
           {enviando ? 'Aguarde…' : aba === 'entrar' ? 'Entrar na Base Gaming' : 'Criar minha conta'}

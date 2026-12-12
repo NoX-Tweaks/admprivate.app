@@ -25,6 +25,19 @@
 
 Use somente a chave pública `anon`/`publishable` no navegador. **Nunca coloque `service_role` ou outra chave secreta em variáveis `VITE_*`**. A proteção dos dados é feita pelas políticas RLS instaladas pelo schema.
 
+### Deploy na Vercel
+
+O `.env.local` é usado apenas no desenvolvimento local e não deve ser enviado ao Git. Para conectar o deploy ao Supabase:
+
+1. No projeto da Vercel, abra **Settings → Environment Variables**.
+2. Cadastre `VITE_SUPABASE_URL` com a **Project URL** e `VITE_SUPABASE_PUBLISHABLE_KEY` com a chave pública **anon / publishable** do Supabase. Se o projeto ainda usa a chave `anon`, pode usar `VITE_SUPABASE_ANON_KEY` no lugar da variável `PUBLISHABLE_KEY`.
+3. Selecione os ambientes em que as variáveis devem estar disponíveis, incluindo **Production** (e também **Preview**/**Development**, se usados).
+4. Faça um novo deploy para que o Vite incorpore as variáveis no build.
+
+A URL do projeto e a chave `anon`/`publishable` são usadas pelo navegador e, portanto, não são segredos. A chave `service_role` é secreta: nunca a cadastre com prefixo `VITE_` nem a exponha no frontend. Mantenha o acesso aos dados protegido pelas políticas RLS do Supabase.
+
+Se o login retornar `column profiles.display_name does not exist`, execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação. O script adiciona a coluna ausente e preenche os perfis existentes antes de continuar.
+
 Os acessos usam Supabase Auth. O cadastro solicita nome, e-mail, CPF, usuário e senha; CPF e usuário devem ser únicos. Se a confirmação de e-mail estiver habilitada no Supabase, a pessoa deve confirmar o endereço antes de entrar. Funcionários, máquinas, escala e agendamentos são armazenados no Supabase. Cadastros podem ser desativados sem apagar os históricos relacionados.
 
 Agendamentos e escala que já estavam salvos no `localStorage` do navegador não são importados automaticamente; faça uma cópia antes da configuração se precisar migrar esses dados.

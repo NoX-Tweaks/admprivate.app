@@ -8,6 +8,18 @@ create table if not exists public.profiles (
   role text not null check (role in ('admin', 'user'))
 );
 
+alter table public.profiles add column if not exists display_name text;
+update public.profiles p
+set display_name = coalesce(
+  nullif(btrim(u.raw_user_meta_data ->> 'display_name'), ''),
+  nullif(btrim(u.email), ''),
+  'Usuário'
+)
+from auth.users u
+where p.id = u.id
+  and nullif(btrim(p.display_name), '') is null;
+alter table public.profiles alter column display_name set not null;
+
 alter table public.profiles add column if not exists cpf text;
 alter table public.profiles add column if not exists username text;
 
