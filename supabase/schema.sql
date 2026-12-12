@@ -2,6 +2,7 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
+  nome text,
   username text not null,
   phone text not null default '',
   cpf text,
@@ -11,6 +12,7 @@ create table if not exists public.profiles (
 
 alter table public.profiles add column if not exists display_name text;
 alter table public.profiles alter column display_name drop not null;
+alter table public.profiles add column if not exists nome text;
 alter table public.profiles add column if not exists cpf text;
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists phone text;
@@ -52,6 +54,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  profile_name text := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), '');
   profile_cpf text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'cpf', ''), '[^0-9]', '', 'g');
   profile_username text := lower(btrim(coalesce(new.raw_user_meta_data ->> 'username', '')));
   profile_phone text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'phone', ''), '[^0-9]', '', 'g');
@@ -66,8 +69,8 @@ begin
     raise exception 'Telefone inválido.';
   end if;
 
-  insert into public.profiles (id, username, phone, cpf, role)
-  values (new.id, profile_username, profile_phone, profile_cpf, 'user');
+  insert into public.profiles (id, nome, username, phone, cpf, role)
+  values (new.id, coalesce(profile_name, profile_username), profile_username, profile_phone, profile_cpf, 'user');
   return new;
 end;
 $$;

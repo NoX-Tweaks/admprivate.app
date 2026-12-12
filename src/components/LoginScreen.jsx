@@ -145,6 +145,10 @@ export function LoginScreen() {
 
   return (
     <main className="login-pagina">
+      <div className="login-abstract" aria-hidden="true">
+        <span className="login-forma-losango" />
+        <span className="login-forma-ponto" />
+      </div>
       <form className="login-card" onSubmit={aba === 'entrar' ? enviar : criarConta}>
         <div className="marca-bloco">
           <span className="marca" aria-hidden="true"><Gamepad2 size={22} /></span>

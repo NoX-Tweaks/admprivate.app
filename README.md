@@ -36,7 +36,7 @@ O `.env.local` é usado apenas no desenvolvimento local e não deve ser enviado 
 
 A URL do projeto e a chave `anon`/`publishable` são usadas pelo navegador e, portanto, não são segredos. A chave `service_role` é secreta: nunca a cadastre com prefixo `VITE_` nem a exponha no frontend. Mantenha o acesso aos dados protegido pelas políticas RLS do Supabase.
 
-Execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação para aplicar as alterações de telefone e status de acesso. O perfil é carregado pelo `username`; a coluna `display_name` não é necessária. Contas já existentes recebem um username de recuperação apenas se ainda não tiverem um.
+Execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação para aplicar as alterações de telefone e status de acesso, incluindo o preenchimento do campo legado `nome` ao criar perfis. O perfil é carregado pelo `username`; a coluna `display_name` não é necessária. Contas já existentes recebem um username de recuperação apenas se ainda não tiverem um.
 
 Os acessos usam Supabase Auth. O cadastro solicita nome, e-mail, CPF, telefone, usuário e senha; CPF e usuário devem ser únicos. O telefone deve incluir DDD. Se a confirmação de e-mail estiver habilitada no Supabase, a pessoa deve confirmar o endereço antes de entrar. Funcionários, máquinas, escala e agendamentos são armazenados no Supabase. Cadastros podem ser desativados sem apagar os históricos relacionados. Bloquear uma conta também impede o acesso aos dados protegidos pelas políticas RLS.
 

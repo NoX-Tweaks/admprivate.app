@@ -61,31 +61,111 @@ h1, h2, h3, p { margin: 0; }
 .nav { width: 40px; padding: 0; font-size: 1.4rem; line-height: 1; }
 
 .login-pagina {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px 16px;
+  background:
+    radial-gradient(700px 500px at 8% 18%, rgba(228, 32, 47, 0.18), transparent 65%),
+    radial-gradient(500px 500px at 90% 86%, rgba(255, 255, 255, 0.055), transparent 68%),
+    linear-gradient(145deg, #08090d 15%, #111014 55%, #09090c);
 }
+.login-abstract {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.login-abstract::before {
+  content: "";
+  position: absolute;
+  top: -25vw;
+  right: -13vw;
+  width: min(62vw, 760px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 36px rgba(228, 32, 47, 0.035),
+    0 0 0 92px rgba(255, 255, 255, 0.025),
+    0 0 0 170px rgba(228, 32, 47, 0.025);
+}
+.login-abstract::after {
+  content: "";
+  position: absolute;
+  bottom: -34vw;
+  left: -20vw;
+  width: min(76vw, 900px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(228, 32, 47, 0.2);
+  border-radius: 50%;
+  background: conic-gradient(
+    from 215deg,
+    transparent 0deg 48deg,
+    rgba(228, 32, 47, 0.12) 49deg 92deg,
+    transparent 93deg 158deg,
+    rgba(255, 255, 255, 0.04) 159deg 184deg,
+    transparent 185deg
+  );
+}
+.login-forma-losango {
+  position: absolute;
+  top: 22%;
+  left: 12%;
+  width: clamp(46px, 7vw, 96px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.04), rgba(228, 32, 47, 0.1));
+  transform: rotate(45deg);
+}
+.login-forma-ponto {
+  position: absolute;
+  right: 17%;
+  bottom: 24%;
+  width: 12px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f3f4f8;
+  box-shadow: 0 0 24px 5px rgba(228, 32, 47, 0.75);
+}
+.login-pagina :focus-visible { outline-color: var(--vermelho); }
 .login-card {
-  width: min(420px, 100%);
+  position: relative;
+  z-index: 1;
+  width: min(440px, 100%);
   display: grid;
   gap: 18px;
-  background: rgba(18, 20, 27, 0.94);
-  border: 1px solid var(--linha);
+  background: linear-gradient(155deg, rgba(26, 22, 24, 0.97), rgba(12, 13, 17, 0.97));
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-top: 2px solid rgba(228, 32, 47, 0.9);
   border-radius: 18px;
-  box-shadow: var(--sombra);
-  padding: 26px;
+  box-shadow:
+    0 28px 90px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(228, 32, 47, 0.08),
+    0 0 72px rgba(228, 32, 47, 0.08);
+  padding: 28px;
+  backdrop-filter: blur(18px);
 }
 .login-card > .marca-bloco { margin-bottom: 2px; }
-.login-card .marca { width: 46px; height: 46px; border-radius: 13px; }
+.login-card .marca {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  box-shadow: 0 8px 26px rgba(228, 32, 47, 0.3);
+}
+.login-card .marca-bloco h1 { font-size: 1.4rem; }
 .auth-tabs { display: grid; gap: 12px; }
 .auth-abas {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   padding: 4px;
-  background: #0d0f15;
-  border: 1px solid var(--linha);
+  background: rgba(4, 5, 8, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 12px;
 }
 .auth-aba {
@@ -102,17 +182,23 @@ h1, h2, h3, p { margin: 0; }
   font-size: 0.9rem;
   font-weight: 600;
 }
-.auth-aba:hover { color: var(--texto); }
+.auth-aba:hover { color: var(--texto); background: rgba(255, 255, 255, 0.035); }
 .auth-aba[data-state="active"] {
   color: var(--texto);
-  background: var(--elev);
-  border-color: var(--linha);
+  background: rgba(228, 32, 47, 0.12);
+  border-color: rgba(228, 32, 47, 0.42);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 .auth-tabpanel:focus { outline: none; }
 .auth-campos { display: grid; gap: 14px; }
 .auth-submit { min-height: 46px; }
 .auth-nota { color: var(--mudo); text-align: center; font-size: 0.8rem; }
+.login-card input { border-color: rgba(255, 255, 255, 0.12); }
+.login-card input:hover { border-color: rgba(255, 255, 255, 0.24); }
+.login-card input:focus {
+  border-color: rgba(228, 32, 47, 0.76);
+  box-shadow: 0 0 0 3px rgba(228, 32, 47, 0.14);
+}
 .sucesso-form {
   color: #b8f2d2;
   background: rgba(45, 170, 105, 0.14);
