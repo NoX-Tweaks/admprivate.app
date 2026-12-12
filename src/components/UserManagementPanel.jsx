@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export function UserManagementPanel({ currentUserId }) {
+export function UserManagementPanel({ currentUserId, onUserUpdated }) {
   const [usuarios, setUsuarios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [salvandoId, setSalvandoId] = useState(null);
@@ -13,7 +13,7 @@ export function UserManagementPanel({ currentUserId }) {
     async function carregarUsuarios() {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, username, phone, role, is_active')
+        .select('id, username, phone, role, is_active, is_employee')
         .order('username');
       if (error) throw error;
       if (ativo) setUsuarios(data);
@@ -34,7 +34,7 @@ export function UserManagementPanel({ currentUserId }) {
   }, []);
 
   async function atualizarUsuario(usuario, alteracoes) {
-    if (usuario.id === currentUserId) return;
+    if (usuario.id === currentUserId && !('is_employee' in alteracoes)) return;
     setSalvandoId(usuario.id);
     setErro('');
     setSucesso('');
@@ -43,13 +43,18 @@ export function UserManagementPanel({ currentUserId }) {
         .from('profiles')
         .update(alteracoes)
         .eq('id', usuario.id)
-        .select('id, username, phone, role, is_active')
+        .select('id, username, phone, role, is_active, is_employee')
         .single();
       if (error) throw error;
       setUsuarios((atuais) => atuais.map((item) => (item.id === data.id ? data : item)));
-      setSucesso(alteracoes.role
-        ? `Papel de ${data.username} atualizado.`
-        : `Acesso de ${data.username} ${data.is_active ? 'liberado' : 'bloqueado'}.`);
+      onUserUpdated(data);
+      if ('is_employee' in alteracoes) {
+        setSucesso(`${data.username} ${data.is_employee ? 'marcado como funcionário' : 'removido da equipe'}.`);
+      } else if ('role' in alteracoes) {
+        setSucesso(`Papel de ${data.username} atualizado.`);
+      } else {
+        setSucesso(`Acesso de ${data.username} ${data.is_active ? 'liberado' : 'bloqueado'}.`);
+      }
     } catch (error) {
       setErro(`Não foi possível atualizar ${usuario.username}: ${error.message}`);
     } finally {
@@ -58,11 +63,11 @@ export function UserManagementPanel({ currentUserId }) {
   }
 
   return (
-    <section className="painel gestao-painel usuarios-painel" aria-label="Gerenciamento de usuários">
+    <section className="painel gestao-painel usuarios-painel" aria-label="Gerenciamento de equipe e usuários">
       <div className="lista-topo">
         <div>
-          <h2>Usuários</h2>
-          <p>Defina o papel e controle o acesso de cada conta.</p>
+          <h2>Equipe e usuários</h2>
+          <p>Identifique cada conta pelo username, defina seu papel e marque quem faz parte da equipe.</p>
         </div>
       </div>
 
@@ -77,11 +82,20 @@ export function UserManagementPanel({ currentUserId }) {
             return (
               <li className={`usuario-item${usuario.is_active ? '' : ' inativo'}`} key={usuario.id}>
                 <div className="usuario-dados">
-                  <strong>{usuario.username}</strong>
+                  <strong>@{usuario.username}</strong>
                   <span>{usuario.phone || 'Telefone não informado'}</span>
                   {proprioUsuario ? <small>Sua conta</small> : null}
                 </div>
                 <div className="usuario-acoes">
+                  <label className="usuario-funcionario ck">
+                    <input
+                      type="checkbox"
+                      checked={usuario.is_employee}
+                      disabled={salvando || salvandoId !== null}
+                      onChange={(event) => atualizarUsuario(usuario, { is_employee: event.target.checked })}
+                    />
+                    Funcionário
+                  </label>
                   <label className="campo">
                     Papel
                     <select

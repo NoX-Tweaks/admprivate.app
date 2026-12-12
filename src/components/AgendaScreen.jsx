@@ -1,13 +1,27 @@
 import { useCallback, useState } from 'react';
+import {
+  CalendarDays,
+  ChevronDown,
+  Clock3,
+  LogOut,
+  Menu,
+  Monitor,
+  UserRound,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useAgenda } from '../agenda/useAgenda';
 import { iso } from '../lib/dates';
 import { CalendarPanel } from './CalendarPanel';
 import { SchedulePanel } from './SchedulePanel';
+import { ScheduleManagementPanel } from './ScheduleManagementPanel';
 import { DetailPanel } from './DetailPanel';
 import { AppointmentForm } from './AppointmentForm';
 import { ManagementPanel } from './ManagementPanel';
 import { UserManagementPanel } from './UserManagementPanel';
+import { AccountManagementPanel } from './AccountManagementPanel';
+import logoBase from '../../logobase.png';
 
 function revelarDetalhe() {
   if (window.innerWidth > 980) return;
@@ -19,7 +33,14 @@ function revelarDetalhe() {
 }
 
 export function AgendaScreen({ modo }) {
-  const { user, logout } = useAuth();
+  const {
+    user,
+    logout,
+    atualizarPerfil,
+    atualizarEmail,
+    atualizarSenha,
+    sincronizarPerfil,
+  } = useAuth();
   const {
     eventos,
     escala,
@@ -30,11 +51,15 @@ export function AgendaScreen({ modo }) {
     salvar,
     remover,
     definirTurno,
-    salvarFuncionario,
+    sincronizarFuncionario,
+    salvarHorario,
+    removerHorario,
     salvarMaquina,
   } = useAgenda();
   const canEdit = modo === 'crud' && user.role === 'admin';
   const [aba, setAba] = useState('agenda');
+  const [menuAberto, setMenuAberto] = useState(() => window.innerWidth > 760);
+  const [gestaoAberta, setGestaoAberta] = useState(true);
   const [erroSessao, setErroSessao] = useState('');
   const agora = new Date();
   const [ano, setAno] = useState(agora.getFullYear());
@@ -127,98 +152,222 @@ export function AgendaScreen({ modo }) {
     }
   }
 
+  function navegar(novaAba) {
+    setAba(novaAba);
+    if (window.matchMedia('(max-width: 760px)').matches) setMenuAberto(false);
+  }
+
+  async function salvarMeuPerfil(dados) {
+    const perfil = await atualizarPerfil(dados);
+    sincronizarFuncionario({
+      id: user.id,
+      username: perfil.username,
+      is_active: true,
+      is_employee: user.is_employee,
+    });
+    return perfil;
+  }
+
+  function atualizarUsuarioLocal(perfil) {
+    sincronizarFuncionario(perfil);
+    sincronizarPerfil(perfil);
+  }
+
+  const titulos = {
+    agenda: 'Agenda',
+    equipe: 'Equipe e usuários',
+    escala: 'Gerenciar escala',
+    maquinas: 'Máquinas',
+    conta: 'Minha conta',
+  };
   const itens = foco
     ? eventos.filter((item) => item.data === foco.data && (foco.id == null || item.id === foco.id))
     : null;
 
   return (
     <div className="shell">
-      <header className="topbar">
-        <div className="marca-bloco">
-          <span className="marca" aria-hidden="true">BG</span>
-          <div className="titulos">
-            <h1>Base Gaming</h1>
-            <p>{canEdit ? 'Gestão da agenda, equipe e equipamentos' : 'Consulta da agenda e da escala'}</p>
+      <aside className={`sidebar${menuAberto ? ' sidebar-aberta' : ''}`}>
+        <div className="sidebar-topo">
+          <div className="sidebar-marca">
+            <img className="sidebar-logo" src={logoBase} alt="Base Gaming" />
+            <div className="sidebar-titulos">
+              <strong>Base Gaming</strong>
+              <span>{canEdit ? 'Painel administrativo' : 'Agenda e escala'}</span>
+            </div>
           </div>
+          <button
+            className="sidebar-menu-toggle"
+            type="button"
+            aria-label={menuAberto ? 'Fechar navegação' : 'Abrir navegação'}
+            aria-expanded={menuAberto}
+            onClick={() => setMenuAberto((aberto) => !aberto)}
+          >
+            {menuAberto ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
-        {canEdit ? (
-          <nav className="nav-abas" aria-label="Seções do sistema">
-            <button className={`btn${aba === 'agenda' ? ' selecionado' : ''}`} onClick={() => setAba('agenda')} type="button">Agenda</button>
-            <button className={`btn${aba === 'funcionarios' ? ' selecionado' : ''}`} onClick={() => setAba('funcionarios')} type="button">Funcionários</button>
-            <button className={`btn${aba === 'maquinas' ? ' selecionado' : ''}`} onClick={() => setAba('maquinas')} type="button">Máquinas</button>
-            <button className={`btn${aba === 'usuarios' ? ' selecionado' : ''}`} onClick={() => setAba('usuarios')} type="button">Usuários</button>
-          </nav>
-        ) : null}
-        <div className="sessao-usuario">
-          <div>
-            <strong>{user.nome}</strong>
+        <nav className="sidebar-nav" aria-label="Navegação principal">
+          <button
+            className={`sidebar-link${aba === 'agenda' ? ' selecionado' : ''}`}
+            type="button"
+            aria-current={aba === 'agenda' ? 'page' : undefined}
+            onClick={() => navegar('agenda')}
+          >
+            <CalendarDays size={19} aria-hidden="true" />
+            <span>Agenda</span>
+          </button>
+          {canEdit ? (
+            <>
+              <button
+                className={`sidebar-link sidebar-accordion-trigger${gestaoAberta ? ' expandido' : ''}`}
+                type="button"
+                aria-expanded={gestaoAberta}
+                aria-controls="sidebar-gestao"
+                onClick={() => setGestaoAberta((aberta) => !aberta)}
+              >
+                <UsersRound size={19} aria-hidden="true" />
+                <span>Gestão</span>
+                <ChevronDown className="sidebar-chevron" size={17} aria-hidden="true" />
+              </button>
+              <div
+                className={`sidebar-accordion${gestaoAberta ? ' expandido' : ''}`}
+                id="sidebar-gestao"
+                aria-hidden={!gestaoAberta}
+                inert={!gestaoAberta}
+              >
+                <div className="sidebar-accordion-inner">
+                  <button
+                    className={`sidebar-link sidebar-sub-link${aba === 'equipe' ? ' selecionado' : ''}`}
+                    type="button"
+                    aria-current={aba === 'equipe' ? 'page' : undefined}
+                    onClick={() => navegar('equipe')}
+                  >
+                    <span>Equipe e usuários</span>
+                  </button>
+                  <button
+                    className={`sidebar-link sidebar-sub-link${aba === 'escala' ? ' selecionado' : ''}`}
+                    type="button"
+                    aria-current={aba === 'escala' ? 'page' : undefined}
+                    onClick={() => navegar('escala')}
+                  >
+                    <Clock3 size={17} aria-hidden="true" />
+                    <span>Gerenciar escala</span>
+                  </button>
+                  <button
+                    className={`sidebar-link sidebar-sub-link${aba === 'maquinas' ? ' selecionado' : ''}`}
+                    type="button"
+                    aria-current={aba === 'maquinas' ? 'page' : undefined}
+                    onClick={() => navegar('maquinas')}
+                  >
+                    <Monitor size={17} aria-hidden="true" />
+                    <span>Máquinas</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : null}
+          <button
+            className={`sidebar-link${aba === 'conta' ? ' selecionado' : ''}`}
+            type="button"
+            aria-current={aba === 'conta' ? 'page' : undefined}
+            onClick={() => navegar('conta')}
+          >
+            <UserRound size={19} aria-hidden="true" />
+            <span>Minha conta</span>
+          </button>
+        </nav>
+        <div className="sidebar-rodape">
+          <div className="sidebar-usuario">
+            <strong>@{user.nome}</strong>
             <span className={`papel ${user.role}`}>{canEdit ? 'Administrador' : 'Visualização'}</span>
           </div>
-          <button className="btn" type="button" onClick={sair}>Sair</button>
+          <button className="sidebar-sair" type="button" onClick={sair}>
+            <LogOut size={18} aria-hidden="true" />
+            <span>Sair</span>
+          </button>
         </div>
-      </header>
+      </aside>
 
-      {erro || erroSessao ? <p className="erro-form aviso-global" role="alert">{erro || erroSessao}</p> : null}
-      {loading ? (
-        <main className="painel estado-carregando">Carregando os dados do Supabase…</main>
-      ) : aba === 'funcionarios' && canEdit ? (
-        <ManagementPanel
-          tipo="funcionarios"
-          itens={funcionarios}
-          onSave={salvarFuncionario}
-          onToggle={salvarFuncionario}
-        />
-      ) : aba === 'maquinas' && canEdit ? (
-        <ManagementPanel
-          tipo="maquinas"
-          itens={maquinas}
-          onSave={salvarMaquina}
-          onToggle={salvarMaquina}
-        />
-      ) : aba === 'usuarios' && canEdit ? (
-        <UserManagementPanel currentUserId={user.id} />
-      ) : (
-        <div className="app-grid">
-          <CalendarPanel
-            ano={ano}
-            mes={mes}
-            sel={sel}
-            eventos={eventos}
-            canEdit={canEdit}
-            onPrev={mesAnterior}
-            onNext={mesSeguinte}
-            onSelectDay={selecionarDia}
-            onSelectEvent={selecionarEvento}
-            onNovo={abrirNovo}
-          />
-          <div className="col-dir">
-            <SchedulePanel
-              escala={escala}
-              funcionarios={funcionarios}
-              canEdit={canEdit}
-              onChange={canEdit ? definirTurno : undefined}
-            />
-            <DetailPanel
-              itens={itens || []}
-              data={foco?.data || null}
-              canEdit={canEdit}
-              onEdit={abrirEdicao}
-              onDelete={excluir}
-            />
+      <main className="main-area">
+        <header className="content-topo">
+          <div>
+            <p className="content-contexto">{canEdit ? 'GESTÃO DA OPERAÇÃO' : 'CONSULTA'}</p>
+            <h1>{titulos[aba] || titulos.agenda}</h1>
           </div>
+        </header>
+        {erro || erroSessao ? <p className="erro-form aviso-global" role="alert">{erro || erroSessao}</p> : null}
+        <div className="main-conteudo">
+          {loading ? (
+            <div className="painel estado-carregando">Carregando os dados do Supabase…</div>
+          ) : aba === 'equipe' && canEdit ? (
+            <UserManagementPanel
+              currentUserId={user.id}
+              onUserUpdated={atualizarUsuarioLocal}
+            />
+          ) : aba === 'escala' && canEdit ? (
+            <ScheduleManagementPanel
+              turnos={escala}
+              funcionarios={funcionarios}
+              onSave={salvarHorario}
+              onDelete={removerHorario}
+            />
+          ) : aba === 'maquinas' && canEdit ? (
+            <ManagementPanel
+              tipo="maquinas"
+              itens={maquinas}
+              onSave={salvarMaquina}
+              onToggle={salvarMaquina}
+            />
+          ) : aba === 'conta' ? (
+            <AccountManagementPanel
+              user={user}
+              onUpdateProfile={salvarMeuPerfil}
+              onUpdateEmail={atualizarEmail}
+              onUpdatePassword={atualizarSenha}
+            />
+          ) : (
+            <div className="app-grid">
+              <CalendarPanel
+                ano={ano}
+                mes={mes}
+                sel={sel}
+                eventos={eventos}
+                canEdit={canEdit}
+                onPrev={mesAnterior}
+                onNext={mesSeguinte}
+                onSelectDay={selecionarDia}
+                onSelectEvent={selecionarEvento}
+                onNovo={abrirNovo}
+              />
+              <div className="col-dir">
+                <SchedulePanel
+                  escala={escala}
+                  funcionarios={funcionarios}
+                  canEdit={canEdit}
+                  onChange={canEdit ? definirTurno : undefined}
+                />
+                <DetailPanel
+                  itens={itens || []}
+                  data={foco?.data || null}
+                  canEdit={canEdit}
+                  onEdit={abrirEdicao}
+                  onDelete={excluir}
+                />
+              </div>
+            </div>
+          )}
         </div>
-      )}
 
-      {formAberto ? (
-        <AppointmentForm
-          key={formAberto.id ?? `novo-${formAberto.data}`}
-          inicial={formAberto}
-          funcionarios={funcionarios}
-          maquinas={maquinas}
-          onCancel={fecharForm}
-          onSave={salvarForm}
-        />
-      ) : null}
+        {formAberto ? (
+          <AppointmentForm
+            key={formAberto.id ?? `novo-${formAberto.data}`}
+            inicial={formAberto}
+            funcionarios={funcionarios}
+            maquinas={maquinas}
+            onCancel={fecharForm}
+            onSave={salvarForm}
+          />
+        ) : null}
+      </main>
     </div>
   );
 }

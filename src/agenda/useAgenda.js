@@ -33,7 +33,7 @@ function mapearEventoParaBanco(dados) {
 
 export function useAgenda() {
   const [eventos, setEventos] = useState([]);
-  const [escala, setEscala] = useState({});
+  const [escala, setEscala] = useState([]);
   const [funcionarios, setFuncionarios] = useState([]);
   const [maquinas, setMaquinas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,8 +42,12 @@ export function useAgenda() {
   const carregar = useCallback(async () => {
     const [eventosResult, escalaResult, funcionariosResult, maquinasResult] = await Promise.all([
       supabase.from('appointments').select('*').order('booking_date'),
-      supabase.from('weekly_schedule').select('day, shift, employee_name'),
-      supabase.from('employees').select('id, name, active').order('name'),
+      supabase.from('weekly_schedule')
+        .select('week_start, day, shift, shift_name, start_time, end_time, employee_name')
+        .order('week_start')
+        .order('day')
+        .order('shift'),
+      supabase.rpc('list_employee_profiles'),
       supabase.from('machines').select('id, name, active').order('name'),
     ]);
     const erroConsulta = [eventosResult, escalaResult, funcionariosResult, maquinasResult]
@@ -51,9 +55,7 @@ export function useAgenda() {
     if (erroConsulta) throw erroConsulta;
 
     setEventos(eventosResult.data.map(mapearEvento));
-    setEscala(Object.fromEntries(
-      escalaResult.data.map((item) => [`${item.day}-${item.shift}`, item.employee_name]),
-    ));
+    setEscala(escalaResult.data);
     setFuncionarios(funcionariosResult.data);
     setMaquinas(maquinasResult.data);
     setErro('');
@@ -95,49 +97,79 @@ export function useAgenda() {
     setEventos((atual) => atual.filter((item) => item.id !== id));
   }, []);
 
-  const definirTurno = useCallback(async (chave, employeeName) => {
+  const definirTurno = useCallback(async (weekStart, day, shift, employeeName) => {
     setErro('');
-    const [day, shift] = chave.split('-').map(Number);
-    const { error } = await supabase.from('weekly_schedule').upsert(
-      { day, shift, employee_name: employeeName },
-      { onConflict: 'day,shift' },
-    );
+    const { error } = await supabase
+      .from('weekly_schedule')
+      .update({ employee_name: employeeName || null })
+      .eq('week_start', weekStart)
+      .eq('day', day)
+      .eq('shift', shift);
     if (error) {
       setErro(`Não foi possível salvar a escala: ${error.message}`);
       throw error;
     }
-    setEscala((atual) => ({ ...atual, [chave]: employeeName }));
+    setEscala((atual) => atual.map((turno) => (
+      turno.week_start === weekStart && turno.day === day && turno.shift === shift
+        ? { ...turno, employee_name: employeeName || null }
+        : turno
+    )));
   }, []);
 
-  const salvarFuncionario = useCallback(async (funcionario) => {
+  const sincronizarFuncionario = useCallback((perfil) => {
+    setFuncionarios((atuais) => {
+      const semPerfil = atuais.filter((item) => item.id !== perfil.id);
+      if (!perfil.is_active || !perfil.is_employee) return semPerfil;
+      return [...semPerfil, { id: perfil.id, name: perfil.username, active: true }]
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    });
+  }, []);
+
+  const salvarHorario = useCallback(async (horario) => {
     setErro('');
+    const registro = {
+      week_start: horario.week_start,
+      day: horario.day,
+      shift: horario.shift,
+      shift_name: horario.shift_name,
+      start_time: horario.start_time,
+      end_time: horario.end_time,
+      employee_name: horario.employee_name || null,
+    };
     const { data, error } = await supabase
-      .from('employees')
-      .upsert(funcionario)
-      .select('id, name, active')
+      .from('weekly_schedule')
+      .upsert(registro, { onConflict: 'week_start,day,shift' })
+      .select('week_start, day, shift, shift_name, start_time, end_time, employee_name')
       .single();
     if (error) {
-      setErro(`Não foi possível salvar o funcionário: ${error.message}`);
+      setErro(`Não foi possível salvar o turno: ${error.message}`);
       throw error;
     }
-    setFuncionarios((atual) => (
-      atual.some((item) => item.id === data.id)
-        ? atual.map((item) => (item.id === data.id ? data : item))
-        : [...atual, data]
-    ).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
-    if (funcionario.id) {
-      const anterior = funcionarios.find((item) => item.id === funcionario.id)?.name;
-      if (anterior && anterior !== data.name) {
-        setEventos((atual) => atual.map((item) => (
-          item.resp === anterior ? { ...item, resp: data.name } : item
-        )));
-        setEscala((atual) => Object.fromEntries(
-          Object.entries(atual).map(([chave, nome]) => [chave, nome === anterior ? data.name : nome]),
-        ));
-      }
-    }
+    setEscala((atual) => [
+      ...atual.filter((turno) => (
+        turno.week_start !== data.week_start || turno.day !== data.day || turno.shift !== data.shift
+      )),
+      data,
+    ].sort((a, b) => a.week_start.localeCompare(b.week_start) || a.day - b.day || a.shift - b.shift));
     return data;
-  }, [funcionarios]);
+  }, []);
+
+  const removerHorario = useCallback(async (weekStart, day, shift) => {
+    setErro('');
+    const { error } = await supabase
+      .from('weekly_schedule')
+      .delete()
+      .eq('week_start', weekStart)
+      .eq('day', day)
+      .eq('shift', shift);
+    if (error) {
+      setErro(`Não foi possível remover o turno: ${error.message}`);
+      throw error;
+    }
+    setEscala((atual) => atual.filter((turno) => (
+      turno.week_start !== weekStart || turno.day !== day || turno.shift !== shift
+    )));
+  }, []);
 
   const salvarMaquina = useCallback(async (maquina) => {
     setErro('');
@@ -177,7 +209,9 @@ export function useAgenda() {
     salvar,
     remover,
     definirTurno,
-    salvarFuncionario,
+    sincronizarFuncionario,
+    salvarHorario,
+    removerHorario,
     salvarMaquina,
   };
 }

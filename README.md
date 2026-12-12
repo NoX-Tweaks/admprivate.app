@@ -12,7 +12,7 @@
    where username = 'USUARIO_ESCOLHIDO';
    ```
 
-   As contas criadas pela aba **Criar conta** recebem automaticamente o papel `user`, com acesso somente de visualização. Depois de promover a primeira conta, administradores podem alterar papéis e bloquear/liberar contas na aba **Usuários**.
+   As contas criadas pela aba **Criar conta** recebem automaticamente o papel `user`, com acesso somente de visualização. Depois de promover a primeira conta, administradores podem alterar papéis, bloquear/liberar contas e marcar funcionários na aba **Equipe e usuários**. Usuários marcados como funcionários aparecem nas opções de escala e responsáveis pelo username. A aba **Gerenciar escala** permite selecionar a semana e configurar horários e responsáveis para Abertura, Intermédio e Fechamento, com Corujão opcional em cada dia.
 4. Copie a **Project URL** e a chave pública **anon / publishable** em **Project Settings → API**.
 5. Na raiz do projeto, crie `.env.local` com:
 
@@ -36,8 +36,10 @@ O `.env.local` é usado apenas no desenvolvimento local e não deve ser enviado 
 
 A URL do projeto e a chave `anon`/`publishable` são usadas pelo navegador e, portanto, não são segredos. A chave `service_role` é secreta: nunca a cadastre com prefixo `VITE_` nem a exponha no frontend. Mantenha o acesso aos dados protegido pelas políticas RLS do Supabase.
 
-Execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação para aplicar as alterações de telefone e status de acesso, incluindo o preenchimento do campo legado `nome` ao criar perfis. O perfil é carregado pelo `username`; a coluna `display_name` não é necessária. Contas já existentes recebem um username de recuperação apenas se ainda não tiverem um.
+Execute novamente o arquivo [`supabase/schema.sql`](./supabase/schema.sql) no **SQL Editor** do projeto Supabase conectado à aplicação para aplicar as alterações de conta, telefone, status de acesso, flag de funcionário e configuração de turnos, incluindo o preenchimento dos campos legados ao criar perfis. O perfil é carregado pelo `username`; a coluna `display_name` não é necessária. Contas já existentes recebem um username de recuperação apenas se ainda não tiverem um. Funcionários legados são associados automaticamente quando o nome corresponde ao nome ou username de uma conta; os demais precisam ter uma conta marcada como **Funcionário** na tela **Equipe e usuários**.
 
 Os acessos usam Supabase Auth. O cadastro solicita nome, e-mail, CPF, telefone, usuário e senha; CPF e usuário devem ser únicos. O telefone deve incluir DDD. Se a confirmação de e-mail estiver habilitada no Supabase, a pessoa deve confirmar o endereço antes de entrar. Funcionários, máquinas, escala e agendamentos são armazenados no Supabase. Cadastros podem ser desativados sem apagar os históricos relacionados. Bloquear uma conta também impede o acesso aos dados protegidos pelas políticas RLS.
+
+Na aba **Minha conta**, cada pessoa pode atualizar o username e telefone, solicitar a alteração do e-mail (que depende da confirmação do Supabase) e trocar a senha. A escala é salva por semana; registros existentes são associados à semana atual quando a migração é executada. Os nomes e a ordem dos turnos são fixos, enquanto início, término e responsável podem variar por dia e semana. O Corujão é opcional em cada dia. Se o término for anterior ao início, o turno encerra no dia seguinte.
 
 Agendamentos e escala que já estavam salvos no `localStorage` do navegador não são importados automaticamente; faça uma cópia antes da configuração se precisar migrar esses dados.

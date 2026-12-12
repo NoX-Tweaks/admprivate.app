@@ -10,12 +10,19 @@ export function AuthProvider({ children }) {
   const carregarPerfil = useCallback(async (id, email) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('username, role, is_active')
+      .select('username, phone, role, is_active, is_employee')
       .eq('id', id)
       .single();
     if (error) throw error;
     if (!data.is_active) throw new Error('Sua conta está bloqueada. Peça ao administrador para liberar o acesso.');
-    setUser({ id, nome: data.username || email, email, role: data.role });
+    setUser({
+      id,
+      nome: data.username || email,
+      email,
+      phone: data.phone || '',
+      role: data.role,
+      is_employee: data.is_employee,
+    });
   }, []);
 
   useEffect(() => {
@@ -93,6 +100,52 @@ export function AuthProvider({ children }) {
     return { error: '', precisaConfirmarEmail: !data.session };
   }, []);
 
+  const atualizarPerfil = useCallback(async ({ username, phone }) => {
+    const { data, error } = await supabase.rpc('update_my_profile', {
+      p_username: String(username).trim().toLowerCase(),
+      p_phone: String(phone).replace(/\D/g, ''),
+    });
+    if (error) throw error;
+    if (!data?.username) throw new Error('O Supabase não retornou o perfil atualizado.');
+    setUser((atual) => (
+      atual
+        ? { ...atual, nome: data.username, phone: data.phone }
+        : atual
+    ));
+    return data;
+  }, []);
+
+  const atualizarEmail = useCallback(async (email) => {
+    const novoEmail = String(email).trim().toLowerCase();
+    const { data, error } = await supabase.auth.updateUser({ email: novoEmail });
+    if (error) throw error;
+    if (!data.user) throw new Error('O Supabase não retornou o usuário atualizado.');
+    const confirmado = data.user.email?.toLowerCase() === novoEmail;
+    if (confirmado) {
+      setUser((atual) => (atual ? { ...atual, email: data.user.email } : atual));
+    }
+    return { confirmado };
+  }, []);
+
+  const atualizarSenha = useCallback(async (password) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+  }, []);
+
+  const sincronizarPerfil = useCallback((perfil) => {
+    setUser((atual) => (
+      atual?.id === perfil.id
+        ? {
+          ...atual,
+          nome: perfil.username,
+          phone: perfil.phone || '',
+          role: perfil.role,
+          is_employee: perfil.is_employee,
+        }
+        : atual
+    ));
+  }, []);
+
   const logout = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
@@ -100,8 +153,18 @@ export function AuthProvider({ children }) {
   }, []);
 
   const valor = useMemo(
-    () => ({ user, loading, login, registrar, logout }),
-    [user, loading, login, registrar, logout],
+    () => ({
+      user,
+      loading,
+      login,
+      registrar,
+      atualizarPerfil,
+      atualizarEmail,
+      atualizarSenha,
+      sincronizarPerfil,
+      logout,
+    }),
+    [user, loading, login, registrar, atualizarPerfil, atualizarEmail, atualizarSenha, sincronizarPerfil, logout],
   );
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;

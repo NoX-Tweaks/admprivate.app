@@ -5,12 +5,10 @@ export const MESES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
-export const TURNOS_SEMANA = [
-  ['Abertura', '11h às 17h30'],
-  ['Intermediário', '14h às 20h'],
-  ['Fechamento', '17h30 às 22h'],
-];
-
-export const TURNO_FIM = [['Turno único', '17h30 às 22h']];
-
 export const ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
+export const TURNOS_FIXOS = [
+  { shift: 0, name: 'Abertura' },
+  { shift: 1, name: 'Intermédio' },
+  { shift: 2, name: 'Fechamento' },
+  { shift: 3, name: 'Corujão' },
+];

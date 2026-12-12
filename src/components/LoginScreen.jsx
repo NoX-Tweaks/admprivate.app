@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Gamepad2, LogIn, UserRoundPlus } from 'lucide-react';
+import { LogIn, UserRoundPlus } from 'lucide-react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useAuth } from '../auth/AuthContext';
 import { supabaseConfigured } from '../lib/supabase';
+import logoBase from '../../logobase.png';
 
 function formatarCpf(value) {
   const digits = value.replace(/\D/g, '').slice(0, 11);
@@ -151,7 +152,9 @@ export function LoginScreen() {
       </div>
       <form className="login-card" onSubmit={aba === 'entrar' ? enviar : criarConta}>
         <div className="marca-bloco">
-          <span className="marca" aria-hidden="true"><Gamepad2 size={22} /></span>
+          <span className="marca login-marca" aria-hidden="true">
+            <img src={logoBase} alt="" />
+          </span>
           <div>
             <h1>Base Gaming</h1>
             <p>Gestão da sua operação gaming</p>

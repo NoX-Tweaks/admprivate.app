@@ -7,7 +7,8 @@ create table if not exists public.profiles (
   phone text not null default '',
   cpf text,
   role text not null check (role in ('admin', 'user')),
-  is_active boolean not null default true
+  is_active boolean not null default true,
+  is_employee boolean not null default false
 );
 
 alter table public.profiles add column if not exists display_name text;
@@ -17,6 +18,7 @@ alter table public.profiles add column if not exists cpf text;
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists phone text;
 alter table public.profiles add column if not exists is_active boolean not null default true;
+alter table public.profiles add column if not exists is_employee boolean not null default false;
 
 update public.profiles p
 set username = coalesce(
@@ -117,10 +119,102 @@ create table if not exists public.appointments (
 
 create table if not exists public.weekly_schedule (
   day smallint not null check (day between 0 and 6),
-  shift smallint not null check (shift between 0 and 2),
-  employee_name text not null,
+  shift smallint not null check (shift >= 0),
+  shift_name text not null default 'Turno',
+  start_time time not null default '09:00',
+  end_time time not null default '17:00',
+  employee_name text,
   primary key (day, shift)
 );
+
+alter table public.weekly_schedule add column if not exists week_start date;
+do $$
+begin
+  if exists (
+    select week_start, day
+    from public.weekly_schedule
+    where shift >= 3
+    group by week_start, day
+    having count(*) > 1
+  ) then
+    raise exception 'weekly_schedule has multiple Corujão candidates on a day; consolidate them before applying this migration';
+  end if;
+end;
+$$;
+
+update public.weekly_schedule set shift = 3 where shift > 3;
+alter table public.weekly_schedule add column if not exists shift_name text not null default 'Turno';
+alter table public.weekly_schedule add column if not exists start_time time not null default '09:00';
+alter table public.weekly_schedule add column if not exists end_time time not null default '17:00';
+alter table public.weekly_schedule alter column employee_name drop not null;
+update public.weekly_schedule
+set week_start = current_date - (extract(isodow from current_date)::integer - 1)
+where week_start is null;
+alter table public.weekly_schedule alter column week_start set not null;
+alter table public.weekly_schedule drop constraint if exists weekly_schedule_pkey;
+alter table public.weekly_schedule
+  add constraint weekly_schedule_pkey primary key (week_start, day, shift);
+alter table public.weekly_schedule drop constraint if exists weekly_schedule_shift_check;
+alter table public.weekly_schedule drop constraint if exists weekly_schedule_shift_nonnegative;
+alter table public.weekly_schedule
+  add constraint weekly_schedule_shift_nonnegative check (shift between 0 and 3);
+alter table public.weekly_schedule drop constraint if exists weekly_schedule_time_range_valid;
+alter table public.weekly_schedule
+  add constraint weekly_schedule_time_range_valid check (start_time <> end_time);
+
+update public.weekly_schedule s
+set shift_name = case s.shift
+      when 0 then 'Abertura'
+      when 1 then 'Intermédio'
+      when 2 then 'Fechamento'
+      else 'Corujão'
+    end,
+    start_time = case
+      when s.day between 1 and 3 and s.shift = 0 then '11:00'::time
+      when s.day between 1 and 3 and s.shift = 1 then '14:00'::time
+      when s.day between 1 and 3 and s.shift = 2 then '17:30'::time
+      when s.shift = 0 then '17:30'::time
+      else '09:00'::time
+    end,
+    end_time = case
+      when s.day between 1 and 3 and s.shift = 0 then '17:30'::time
+      when s.day between 1 and 3 and s.shift = 1 then '20:00'::time
+      when s.day between 1 and 3 and s.shift = 2 then '22:00'::time
+      when s.shift = 0 then '22:00'::time
+      else '17:00'::time
+    end
+where s.shift_name = 'Turno'
+  and s.start_time = '09:00'::time
+  and s.end_time = '17:00'::time;
+
+update public.profiles p
+set is_employee = true
+where exists (
+  select 1
+  from public.employees e
+  where lower(e.name) = lower(p.username)
+    or lower(e.name) = lower(coalesce(p.nome, ''))
+);
+
+update public.appointments a
+set responsible = p.username
+from public.profiles p
+where p.is_employee
+  and a.responsible is distinct from p.username
+  and (
+    lower(a.responsible) = lower(p.username)
+    or lower(a.responsible) = lower(coalesce(p.nome, ''))
+  );
+
+update public.weekly_schedule s
+set employee_name = p.username
+from public.profiles p
+where p.is_employee
+  and s.employee_name is distinct from p.username
+  and (
+    lower(s.employee_name) = lower(p.username)
+    or lower(s.employee_name) = lower(coalesce(p.nome, ''))
+  );
 
 create or replace function public.is_admin()
 returns boolean
@@ -150,6 +244,75 @@ $$;
 
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.is_active_user() to authenticated;
+
+create or replace function public.list_employee_profiles()
+returns table (id uuid, name text, active boolean)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.username, p.is_active
+  from public.profiles p
+  where p.is_employee
+    and p.is_active
+    and public.is_active_user()
+  order by p.username;
+$$;
+
+revoke all on function public.list_employee_profiles() from public, anon;
+grant execute on function public.list_employee_profiles() to authenticated;
+
+create or replace function public.update_my_profile(p_username text, p_phone text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  normalized_username text := lower(btrim(coalesce(p_username, '')));
+  normalized_phone text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+  previous_username text;
+begin
+  if auth.uid() is null then
+    raise exception 'É necessário estar autenticado.';
+  end if;
+  if not public.is_active_user() then
+    raise exception 'A conta está bloqueada.';
+  end if;
+  if normalized_username !~ '^[a-z0-9_.-]{3,30}$' then
+    raise exception 'Username inválido.';
+  end if;
+  if normalized_phone !~ '^[0-9]{10,15}$' then
+    raise exception 'Telefone inválido.';
+  end if;
+
+  select p.username into previous_username
+  from public.profiles p
+  where p.id = (select auth.uid());
+  if not found then
+    raise exception 'Perfil não encontrado.';
+  end if;
+
+  update public.profiles
+  set username = normalized_username, phone = normalized_phone
+  where id = (select auth.uid());
+
+  if previous_username is distinct from normalized_username then
+    update public.appointments
+    set responsible = normalized_username
+    where responsible = previous_username;
+    update public.weekly_schedule
+    set employee_name = normalized_username
+    where employee_name = previous_username;
+  end if;
+
+  return jsonb_build_object('username', normalized_username, 'phone', normalized_phone);
+end;
+$$;
+
+revoke all on function public.update_my_profile(text, text) from public, anon;
+grant execute on function public.update_my_profile(text, text) to authenticated;
 
 create or replace function public.sync_employee_name()
 returns trigger
