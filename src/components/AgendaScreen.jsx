@@ -62,7 +62,16 @@ export function AgendaScreen({ modo }) {
     salvarCategoriaMaquina,
   } = useAgenda();
   const canEdit = modo === 'crud' && user.role === 'admin';
-  const canManageComputers = user.role === 'admin' || user.is_operation;
+  const canManageAppointments = user.role === 'admin' || user.is_employee;
+  const canManageComputers = user.role === 'admin' || user.is_operation || user.is_employee;
+  const papelDescricao = canEdit
+    ? 'Administrador'
+    : user.is_employee
+      ? 'Funcionário'
+      : user.is_operation
+        ? 'Operação'
+        : 'Visualização';
+  const papelClasse = canEdit ? 'admin' : user.is_employee ? 'funcionario' : user.is_operation ? 'operacao' : 'user';
   const [aba, setAba] = useState('agenda');
   const [menuAberto, setMenuAberto] = useState(() => window.innerWidth > 760);
   const [gestaoAberta, setGestaoAberta] = useState(true);
@@ -110,7 +119,7 @@ export function AgendaScreen({ modo }) {
   }
 
   function abrirNovo() {
-    if (!canEdit) return;
+    if (!canManageAppointments) return;
     setFormAberto({
       tipo: 'corujao',
       data: sel || iso(ano, mes, 1),
@@ -119,12 +128,12 @@ export function AgendaScreen({ modo }) {
   }
 
   function abrirEdicao(evento) {
-    if (!canEdit) return;
+    if (!canManageAppointments) return;
     setFormAberto(evento);
   }
 
   async function salvarForm(dados) {
-    if (!canEdit) return;
+    if (!canManageAppointments) return;
     let registro;
     try {
       registro = await salvar(dados);
@@ -141,7 +150,7 @@ export function AgendaScreen({ modo }) {
   }
 
   async function excluir(id) {
-    if (!canEdit) return;
+    if (!canManageAppointments) return;
     try {
       await remover(id);
     } catch {
@@ -208,7 +217,7 @@ export function AgendaScreen({ modo }) {
             <img className="sidebar-logo" src={logoBase} alt="Base Gaming" />
             <div className="sidebar-titulos">
               <strong>Base Gaming</strong>
-              <span>{canEdit ? 'Painel administrativo' : user.is_operation ? 'Operação' : 'Agenda e escala'}</span>
+              <span>{canEdit ? 'Painel administrativo' : user.is_employee ? 'Funcionário' : user.is_operation ? 'Operação' : 'Agenda e escala'}</span>
             </div>
           </div>
           <button
@@ -307,9 +316,7 @@ export function AgendaScreen({ modo }) {
         <div className="sidebar-rodape">
           <div className="sidebar-usuario">
             <strong>@{user.nome}</strong>
-            <span className={`papel ${canEdit ? 'admin' : user.is_operation ? 'operacao' : 'user'}`}>
-              {canEdit ? 'Administrador' : user.is_operation ? 'Operação' : 'Visualização'}
-            </span>
+            <span className={`papel ${papelClasse}`}>{papelDescricao}</span>
           </div>
           <button className="sidebar-sair" type="button" onClick={sair}>
             <LogOut size={18} aria-hidden="true" />
@@ -322,7 +329,7 @@ export function AgendaScreen({ modo }) {
         <header className="content-topo">
           <div>
             <p className="content-contexto">
-              {canEdit ? 'GESTÃO DA OPERAÇÃO' : user.is_operation ? 'EQUIPE DE OPERAÇÃO' : 'CONSULTA'}
+              {canEdit ? 'GESTÃO DA OPERAÇÃO' : user.is_employee ? 'FUNCIONÁRIO' : user.is_operation ? 'EQUIPE DE OPERAÇÃO' : 'CONSULTA'}
             </p>
             <h1 className="content-title">
               <IconeTitulo size={23} aria-hidden="true" />
@@ -373,7 +380,7 @@ export function AgendaScreen({ modo }) {
                 mes={mes}
                 sel={sel}
                 eventos={eventos}
-                canEdit={canEdit}
+                canEdit={canManageAppointments}
                 onPrev={mesAnterior}
                 onNext={mesSeguinte}
                 onSelectDay={selecionarDia}
@@ -390,7 +397,7 @@ export function AgendaScreen({ modo }) {
                 <DetailPanel
                   itens={itens || []}
                   data={foco?.data || null}
-                  canEdit={canEdit}
+                  canEdit={canManageAppointments}
                   onEdit={abrirEdicao}
                   onDelete={excluir}
                 />

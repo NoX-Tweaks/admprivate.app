@@ -116,6 +116,15 @@ alter table public.machines add column if not exists ram text not null default '
 alter table public.machines add column if not exists storage text not null default '';
 alter table public.machines add column if not exists motherboard text not null default '';
 alter table public.machines add column if not exists operating_system text not null default '';
+alter table public.machines add column if not exists classification text;
+update public.machines
+set classification = 'Gamer'
+where classification is null or classification not in ('Pro', 'Gamer');
+alter table public.machines alter column classification set default 'Gamer';
+alter table public.machines alter column classification set not null;
+alter table public.machines drop constraint if exists machines_classification_check;
+alter table public.machines
+  add constraint machines_classification_check check (classification in ('Pro', 'Gamer'));
 update public.machines
 set machine_number = (regexp_match(name, '([0-9]+)$'))[1]::integer
 where machine_number is null
@@ -314,6 +323,23 @@ $$;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.is_active_user() to authenticated;
 
+create or replace function public.can_manage_appointments()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid())
+      and is_active
+      and (role = 'admin' or is_employee)
+  );
+$$;
+
+grant execute on function public.can_manage_appointments() to authenticated;
+
 create or replace function public.can_manage_computers()
 returns boolean
 language sql
@@ -325,7 +351,7 @@ as $$
     select 1 from public.profiles
     where id = (select auth.uid())
       and is_active
-      and (role = 'admin' or is_operation)
+      and (role = 'admin' or is_operation or is_employee)
   );
 $$;
 
@@ -448,17 +474,19 @@ create policy "Active users read reservation attachments"
   on storage.objects for select to authenticated
   using (bucket_id = 'appointment-attachments' and public.is_active_user());
 drop policy if exists "Admins upload reservation attachments" on storage.objects;
-create policy "Admins upload reservation attachments"
+drop policy if exists "Admins and employees upload reservation attachments" on storage.objects;
+create policy "Admins and employees upload reservation attachments"
   on storage.objects for insert to authenticated
   with check (
     bucket_id = 'appointment-attachments'
-    and public.is_admin()
+    and public.can_manage_appointments()
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 drop policy if exists "Admins delete reservation attachments" on storage.objects;
-create policy "Admins delete reservation attachments"
+drop policy if exists "Admins and employees delete reservation attachments" on storage.objects;
+create policy "Admins and employees delete reservation attachments"
   on storage.objects for delete to authenticated
-  using (bucket_id = 'appointment-attachments' and public.is_admin());
+  using (bucket_id = 'appointment-attachments' and public.can_manage_appointments());
 
 drop policy if exists "Users read own profile" on public.profiles;
 create policy "Users read own profile"
@@ -503,15 +531,18 @@ drop policy if exists "Authenticated users read appointments" on public.appointm
 create policy "Authenticated users read appointments"
   on public.appointments for select to authenticated using (public.is_active_user());
 drop policy if exists "Admins insert appointments" on public.appointments;
-create policy "Admins insert appointments"
-  on public.appointments for insert to authenticated with check (public.is_admin());
+drop policy if exists "Admins and employees insert appointments" on public.appointments;
+create policy "Admins and employees insert appointments"
+  on public.appointments for insert to authenticated with check (public.can_manage_appointments());
 drop policy if exists "Admins update appointments" on public.appointments;
-create policy "Admins update appointments"
+drop policy if exists "Admins and employees update appointments" on public.appointments;
+create policy "Admins and employees update appointments"
   on public.appointments for update to authenticated
-  using (public.is_admin()) with check (public.is_admin());
+  using (public.can_manage_appointments()) with check (public.can_manage_appointments());
 drop policy if exists "Admins delete appointments" on public.appointments;
-create policy "Admins delete appointments"
-  on public.appointments for delete to authenticated using (public.is_admin());
+drop policy if exists "Admins and employees delete appointments" on public.appointments;
+create policy "Admins and employees delete appointments"
+  on public.appointments for delete to authenticated using (public.can_manage_appointments());
 
 drop policy if exists "Authenticated users read schedule" on public.weekly_schedule;
 create policy "Authenticated users read schedule"

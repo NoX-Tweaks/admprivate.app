@@ -97,7 +97,7 @@ export function useAgenda() {
         .order('shift'),
       supabase.rpc('list_employee_profiles'),
       supabase.from('machines')
-        .select('id, name, machine_number, processor, gpu, ram, storage, motherboard, operating_system, games, active')
+        .select('id, name, machine_number, classification, processor, gpu, ram, storage, motherboard, operating_system, games, active')
         .order('machine_number'),
       supabase.from('booking_machine_options').select('id, name, active').order('name'),
     ]);
@@ -279,6 +279,7 @@ export function useAgenda() {
         ...(maquina.id ? { id: maquina.id } : {}),
         name: `PC ${machineNumber}`,
         machine_number: machineNumber,
+        classification: maquina.classification || 'Gamer',
         processor: maquina.processor || '',
         gpu: maquina.gpu || '',
         ram: maquina.ram || '',
@@ -288,7 +289,7 @@ export function useAgenda() {
         games: Array.isArray(maquina.games) ? maquina.games : [],
         active: maquina.active ?? true,
       })
-      .select('id, name, machine_number, processor, gpu, ram, storage, motherboard, operating_system, games, active')
+      .select('id, name, machine_number, classification, processor, gpu, ram, storage, motherboard, operating_system, games, active')
       .single();
     if (error) {
       const mensagem = error.code === '23505'

@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
+  BadgeCheck,
   Copy,
   Cpu,
+  Filter,
   Gamepad2,
   HardDrive,
   MemoryStick,
@@ -25,7 +27,10 @@ const ESPECIFICACOES = [
 ];
 
 function camposVazios() {
-  return Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, '']));
+  return {
+    ...Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, ''])),
+    classification: 'Gamer',
+  };
 }
 
 function normalizarJogos(jogos) {
@@ -48,15 +53,53 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
   const [editor, setEditor] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [erroLocal, setErroLocal] = useState('');
+  const [filtroClassificacao, setFiltroClassificacao] = useState('todas');
+  const [filtroJogo, setFiltroJogo] = useState('todos');
+  const [filtroAtividade, setFiltroAtividade] = useState('todos');
+  const modalAberto = editor !== null;
+  const tituloId = useId();
   const proximoNumero = computadores.reduce(
     (maior, computador) => Math.max(maior, computador.machine_number),
     0,
   ) + 1;
+  const jogosDisponiveis = [...new Set([
+    ...JOGOS_CATALOGO.map((jogo) => jogo.name),
+    ...computadores.flatMap((computador) => computador.games || []),
+  ])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const computadoresFiltrados = computadores
+    .filter((computador) => filtroClassificacao === 'todas'
+      || (computador.classification || 'Gamer') === filtroClassificacao)
+    .filter((computador) => filtroJogo === 'todos' || computador.games?.includes(filtroJogo))
+    .filter((computador) => filtroAtividade === 'todos'
+      || (filtroAtividade === 'ativos' ? computador.active : !computador.active));
+
+  useEffect(() => {
+    if (!modalAberto) return undefined;
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = anterior;
+    };
+  }, [modalAberto]);
+
+  useEffect(() => {
+    if (!modalAberto) return undefined;
+    const aoTeclar = (event) => {
+      if (event.key === 'Escape' && !salvando) setEditor(null);
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [modalAberto, salvando]);
 
   function iniciarEdicao(computador = null) {
     setErroLocal('');
     setEditor(computador
-      ? { ...computador, games: normalizarJogos(computador.games) }
+      ? {
+        ...camposVazios(),
+        ...computador,
+        classification: computador.classification || 'Gamer',
+        games: normalizarJogos(computador.games),
+      }
       : { ...camposVazios(), machine_number: proximoNumero, games: [], active: true });
   }
 
@@ -75,6 +118,7 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
       await onSave({
         ...(editor.id ? { id: editor.id } : {}),
         machine_number: numero,
+        classification: editor.classification,
         ...Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, editor[key].trim()])),
         games: jogos,
         active: editor.active,
@@ -93,6 +137,7 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
     try {
       await onSave({
         machine_number: proximoNumero,
+        classification: computador.classification || 'Gamer',
         ...Object.fromEntries(ESPECIFICACOES.map(({ key }) => [key, computador[key] || ''])),
         games: [...(computador.games || [])],
         active: true,
@@ -143,88 +188,153 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
       </div>
 
       {erroLocal ? <p className="erro-form" role="alert">{erroLocal}</p> : null}
+      <div className="computador-filtros" aria-label="Filtros de computadores">
+        <label className="campo">
+          <span><Filter size={14} aria-hidden="true" />Classificação</span>
+          <select value={filtroClassificacao} onChange={(event) => setFiltroClassificacao(event.target.value)}>
+            <option value="todas">Todas as classificações</option>
+            <option value="Pro">PC Pro</option>
+            <option value="Gamer">Gamer</option>
+          </select>
+        </label>
+        <label className="campo">
+          <span><Gamepad2 size={14} aria-hidden="true" />Jogo instalado</span>
+          <select value={filtroJogo} onChange={(event) => setFiltroJogo(event.target.value)}>
+            <option value="todos">Todos os jogos</option>
+            {jogosDisponiveis.map((jogo) => <option value={jogo} key={jogo}>{jogo}</option>)}
+          </select>
+        </label>
+        <label className="campo">
+          <span><Power size={14} aria-hidden="true" />Disponibilidade</span>
+          <select value={filtroAtividade} onChange={(event) => setFiltroAtividade(event.target.value)}>
+            <option value="todos">Todos</option>
+            <option value="ativos">Ativos</option>
+            <option value="inativos">Inativos</option>
+          </select>
+        </label>
+      </div>
       {editor ? (
-        <form className="cadastro-form computador-form" onSubmit={salvar}>
-          <label className="campo computador-numero">
-            Número da máquina
-            <input
-              type="number"
-              min="1"
-              step="1"
-              required
-              value={editor.machine_number}
-              onChange={(event) => setEditor((atual) => ({ ...atual, machine_number: event.target.value }))}
-            />
-          </label>
-          <div className="computador-editor-grade">
-            {ESPECIFICACOES.map(({ key, label, placeholder, icon: Icon }) => (
-              <label className="campo computador-campo" key={key}>
-                <span><Icon size={15} aria-hidden="true" />{label}</span>
+        <div className="overlay" onClick={(event) => {
+          if (event.target === event.currentTarget && !salvando) setEditor(null);
+        }}>
+          <form
+            className="modal computador-modal"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={salvar}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={tituloId}
+          >
+            <div className="computador-modal-topo">
+              <h2 id={tituloId} className="form-titulo">
+                {editor.id ? <Pencil size={19} aria-hidden="true" /> : <Plus size={19} aria-hidden="true" />}
+                {editor.id ? 'Editar computador' : 'Adicionar computador'}
+              </h2>
+              <button
+                className="btn"
+                type="button"
+                aria-label="Fechar edição do computador"
+                onClick={() => setEditor(null)}
+                disabled={salvando}
+              >
+                <X size={17} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="computador-modal-grade">
+              <label className="campo computador-numero">
+                Número da máquina
                 <input
-                  maxLength="120"
-                  placeholder={placeholder}
-                  value={editor[key] || ''}
-                  onChange={(event) => setEditor((atual) => ({ ...atual, [key]: event.target.value }))}
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={editor.machine_number}
+                  onChange={(event) => setEditor((atual) => ({ ...atual, machine_number: event.target.value }))}
                 />
               </label>
-            ))}
-          </div>
-          <fieldset className="jogos-selecao">
-            <legend><Gamepad2 size={16} aria-hidden="true" />Jogos instalados</legend>
-            <p className="jogos-ajuda">Selecione os jogos que estão instalados nesta máquina.</p>
-            <div className="jogos-opcoes">
-              {JOGOS_CATALOGO.map((jogo) => (
-                <label
-                  className={`jogo-opcao${editor.games.includes(jogo.name) ? ' selecionado' : ''}`}
-                  key={jogo.name}
+              <label className="campo">
+                Classificação
+                <select
+                  required
+                  value={editor.classification}
+                  onChange={(event) => setEditor((atual) => ({ ...atual, classification: event.target.value }))}
                 >
-                  <input
-                    type="checkbox"
-                    checked={editor.games.includes(jogo.name)}
-                    onChange={() => setEditor((atual) => ({
-                      ...atual,
-                      games: atual.games.includes(jogo.name)
-                        ? atual.games.filter((item) => item !== jogo.name)
-                        : [...atual.games, jogo.name],
-                    }))}
-                  />
-                  <LogoJogo jogo={jogo.name} />
-                  <span>{jogo.name}</span>
-                </label>
-              ))}
-              {editor.games
-                .filter((nome) => !JOGOS_CATALOGO.some((jogo) => jogo.name === nome))
-                .map((nome) => (
-                  <label className="jogo-opcao legado selecionado" key={nome}>
+                  <option value="Pro">PC Pro</option>
+                  <option value="Gamer">Gamer</option>
+                </select>
+              </label>
+              <div className="computador-editor-grade">
+                {ESPECIFICACOES.map(({ key, label, placeholder, icon: Icon }) => (
+                  <label className="campo computador-campo" key={key}>
+                    <span><Icon size={15} aria-hidden="true" />{label}</span>
                     <input
-                      type="checkbox"
-                      checked
-                      onChange={() => setEditor((atual) => ({
-                        ...atual,
-                        games: atual.games.filter((item) => item !== nome),
-                      }))}
+                      maxLength="120"
+                      placeholder={placeholder}
+                      value={editor[key] || ''}
+                      onChange={(event) => setEditor((atual) => ({ ...atual, [key]: event.target.value }))}
                     />
-                    <LogoJogo jogo={nome} />
-                    <span>{nome} <small>(legado)</small></span>
                   </label>
                 ))}
+              </div>
+              <fieldset className="jogos-selecao">
+                <legend><Gamepad2 size={16} aria-hidden="true" />Jogos instalados</legend>
+                <p className="jogos-ajuda">Selecione os jogos que estão instalados nesta máquina.</p>
+                <div className="jogos-opcoes">
+                  {JOGOS_CATALOGO.map((jogo) => (
+                    <label
+                      className={`jogo-opcao${editor.games.includes(jogo.name) ? ' selecionado' : ''}`}
+                      key={jogo.name}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={editor.games.includes(jogo.name)}
+                        onChange={() => setEditor((atual) => ({
+                          ...atual,
+                          games: atual.games.includes(jogo.name)
+                            ? atual.games.filter((item) => item !== jogo.name)
+                            : [...atual.games, jogo.name],
+                        }))}
+                      />
+                      <LogoJogo jogo={jogo.name} />
+                      <span>{jogo.name}</span>
+                    </label>
+                  ))}
+                  {editor.games
+                    .filter((nome) => !JOGOS_CATALOGO.some((jogo) => jogo.name === nome))
+                    .map((nome) => (
+                      <label className="jogo-opcao legado selecionado" key={nome}>
+                        <input
+                          type="checkbox"
+                          checked
+                          onChange={() => setEditor((atual) => ({
+                            ...atual,
+                            games: atual.games.filter((item) => item !== nome),
+                          }))}
+                        />
+                        <LogoJogo jogo={nome} />
+                        <span>{nome} <small>(legado)</small></span>
+                      </label>
+                    ))}
+                </div>
+              </fieldset>
             </div>
-          </fieldset>
-          <div className="acoes">
-            <button className="btn" type="button" onClick={() => setEditor(null)} disabled={salvando}>
-              <X size={16} aria-hidden="true" />Cancelar
-            </button>
-            <button className="btn vermelho" type="submit" disabled={salvando}>
-              {salvando ? <Power size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
-              {salvando ? 'Salvando…' : 'Salvar computador'}
-            </button>
-          </div>
-        </form>
+            {erroLocal ? <p className="erro-form" role="alert">{erroLocal}</p> : null}
+            <div className="acoes">
+              <button className="btn" type="button" onClick={() => setEditor(null)} disabled={salvando}>
+                Cancelar
+              </button>
+              <button className="btn vermelho" type="submit" disabled={salvando}>
+                {salvando ? <Power size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+                {salvando ? 'Salvando…' : 'Salvar computador'}
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
 
-      {computadores.length ? (
+      {computadoresFiltrados.length ? (
         <div className="computadores-grade">
-          {computadores
+          {computadoresFiltrados
             .slice()
             .sort((a, b) => a.machine_number - b.machine_number)
             .map((computador) => {
@@ -235,6 +345,9 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
                     <span className="computador-icon" aria-hidden="true"><Monitor size={20} /></span>
                     <div>
                       <h3>Computador {computador.machine_number}</h3>
+                      <span className={`computador-classificacao ${(computador.classification || 'Gamer').toLowerCase()}`}>
+                        <BadgeCheck size={13} aria-hidden="true" />{computador.classification || 'Gamer'}
+                      </span>
                       {!computador.active ? <small>Inativo</small> : null}
                     </div>
                   </div>
@@ -284,6 +397,8 @@ export function ComputerManagementPanel({ computadores, onSave, onDelete }) {
               );
             })}
         </div>
+      ) : computadores.length ? (
+        <p className="vazio">Nenhum computador corresponde aos filtros selecionados.</p>
       ) : (
         <p className="vazio">Nenhum computador cadastrado.</p>
       )}
