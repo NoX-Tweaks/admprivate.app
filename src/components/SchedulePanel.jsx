@@ -1,6 +1,7 @@
-import { DIAS_CURTOS, FUNC, ORDEM_SEMANA, TURNO_FIM, TURNOS_SEMANA } from '../lib/constants';
+import { DIAS_CURTOS, ORDEM_SEMANA, TURNO_FIM, TURNOS_SEMANA } from '../lib/constants';
 
-export function SchedulePanel({ escala, canEdit, onChange }) {
+export function SchedulePanel({ escala, funcionarios, canEdit, onChange }) {
+  const nomesAtivos = funcionarios.filter((item) => item.active).map((item) => item.name);
   return (
     <section className="painel escala-painel" aria-label="Escala">
       <h2>Escala da semana</h2>
@@ -18,19 +19,24 @@ export function SchedulePanel({ escala, canEdit, onChange }) {
               <div className="turnos">
                 {turnos.map(([nome, hora], indice) => {
                   const chave = `${dia}-${indice}`;
-                  const atual = escala[chave] || FUNC[0];
-                  const opcoes = FUNC.includes(atual) ? FUNC : [atual, ...FUNC];
+                  const atual = escala[chave] || nomesAtivos[0] || '';
+                  const opcoes = [...new Set([...nomesAtivos, ...(atual ? [atual] : [])])];
                   return (
                     <label key={chave}>
                       <span>{nome} · {hora}</span>
                       {canEdit ? (
-                        <select value={atual} onChange={(event) => onChange(chave, event.target.value)}>
+                        <select
+                          value={atual}
+                          disabled={!opcoes.length}
+                          onChange={(event) => onChange(chave, event.target.value).catch(() => {})}
+                        >
+                          {!opcoes.length ? <option value="">Cadastre um funcionário</option> : null}
                           {opcoes.map((nomeFunc) => (
                             <option key={nomeFunc} value={nomeFunc}>{nomeFunc}</option>
                           ))}
                         </select>
                       ) : (
-                        <strong className="turno-fixo">{atual}</strong>
+                        <strong className="turno-fixo">{atual || 'Sem funcionário cadastrado'}</strong>
                       )}
                     </label>
                   );

@@ -6,6 +6,7 @@ import { CalendarPanel } from './CalendarPanel';
 import { SchedulePanel } from './SchedulePanel';
 import { DetailPanel } from './DetailPanel';
 import { AppointmentForm } from './AppointmentForm';
+import { ManagementPanel } from './ManagementPanel';
 
 function revelarDetalhe() {
   if (window.innerWidth > 980) return;
@@ -18,8 +19,22 @@ function revelarDetalhe() {
 
 export function AgendaScreen({ modo }) {
   const { user, logout } = useAuth();
-  const { eventos, escala, salvar, remover, definirTurno } = useAgenda();
+  const {
+    eventos,
+    escala,
+    funcionarios,
+    maquinas,
+    loading,
+    erro,
+    salvar,
+    remover,
+    definirTurno,
+    salvarFuncionario,
+    salvarMaquina,
+  } = useAgenda();
   const canEdit = modo === 'crud' && user.role === 'admin';
+  const [aba, setAba] = useState('agenda');
+  const [erroSessao, setErroSessao] = useState('');
   const agora = new Date();
   const [ano, setAno] = useState(agora.getFullYear());
   const [mes, setMes] = useState(agora.getMonth());
@@ -76,9 +91,14 @@ export function AgendaScreen({ modo }) {
     setFormAberto(evento);
   }
 
-  function salvarForm(dados) {
+  async function salvarForm(dados) {
     if (!canEdit) return;
-    const registro = salvar(dados);
+    let registro;
+    try {
+      registro = await salvar(dados);
+    } catch {
+      return;
+    }
     const [y, m] = registro.data.split('-');
     setAno(Number(y));
     setMes(Number(m) - 1);
@@ -88,10 +108,22 @@ export function AgendaScreen({ modo }) {
     revelarDetalhe();
   }
 
-  function excluir(id) {
+  async function excluir(id) {
     if (!canEdit) return;
-    remover(id);
+    try {
+      await remover(id);
+    } catch {
+      return;
+    }
     setFoco((atual) => (atual ? { data: atual.data, id: null } : atual));
+  }
+
+  async function sair() {
+    try {
+      await logout();
+    } catch (error) {
+      setErroSessao(`Não foi possível encerrar a sessão: ${error.message}`);
+    }
   }
 
   const itens = foco
@@ -102,50 +134,83 @@ export function AgendaScreen({ modo }) {
     <div className="shell">
       <header className="topbar">
         <div className="marca-bloco">
-          <span className="marca" aria-hidden="true">LH</span>
+          <span className="marca" aria-hidden="true">BG</span>
           <div className="titulos">
-            <h1>Agenda Lan House</h1>
-            <p>{canEdit ? 'Cadastro, edição e remoção de agendamentos' : 'Consulta da agenda e da escala'}</p>
+            <h1>Base Gaming</h1>
+            <p>{canEdit ? 'Gestão da agenda, equipe e equipamentos' : 'Consulta da agenda e da escala'}</p>
           </div>
         </div>
+        {canEdit ? (
+          <nav className="nav-abas" aria-label="Seções do sistema">
+            <button className={`btn${aba === 'agenda' ? ' selecionado' : ''}`} onClick={() => setAba('agenda')} type="button">Agenda</button>
+            <button className={`btn${aba === 'funcionarios' ? ' selecionado' : ''}`} onClick={() => setAba('funcionarios')} type="button">Funcionários</button>
+            <button className={`btn${aba === 'maquinas' ? ' selecionado' : ''}`} onClick={() => setAba('maquinas')} type="button">Máquinas</button>
+          </nav>
+        ) : null}
         <div className="sessao-usuario">
           <div>
             <strong>{user.nome}</strong>
             <span className={`papel ${user.role}`}>{canEdit ? 'Administrador' : 'Visualização'}</span>
           </div>
-          <button className="btn" type="button" onClick={logout}>Sair</button>
+          <button className="btn" type="button" onClick={sair}>Sair</button>
         </div>
       </header>
 
-      <div className="app-grid">
-        <CalendarPanel
-          ano={ano}
-          mes={mes}
-          sel={sel}
-          eventos={eventos}
-          canEdit={canEdit}
-          onPrev={mesAnterior}
-          onNext={mesSeguinte}
-          onSelectDay={selecionarDia}
-          onSelectEvent={selecionarEvento}
-          onNovo={abrirNovo}
+      {erro || erroSessao ? <p className="erro-form aviso-global" role="alert">{erro || erroSessao}</p> : null}
+      {loading ? (
+        <main className="painel estado-carregando">Carregando os dados do Supabase…</main>
+      ) : aba === 'funcionarios' && canEdit ? (
+        <ManagementPanel
+          tipo="funcionarios"
+          itens={funcionarios}
+          onSave={salvarFuncionario}
+          onToggle={salvarFuncionario}
         />
-        <div className="col-dir">
-          <SchedulePanel escala={escala} canEdit={canEdit} onChange={canEdit ? definirTurno : undefined} />
-          <DetailPanel
-            itens={itens || []}
-            data={foco?.data || null}
+      ) : aba === 'maquinas' && canEdit ? (
+        <ManagementPanel
+          tipo="maquinas"
+          itens={maquinas}
+          onSave={salvarMaquina}
+          onToggle={salvarMaquina}
+        />
+      ) : (
+        <div className="app-grid">
+          <CalendarPanel
+            ano={ano}
+            mes={mes}
+            sel={sel}
+            eventos={eventos}
             canEdit={canEdit}
-            onEdit={abrirEdicao}
-            onDelete={excluir}
+            onPrev={mesAnterior}
+            onNext={mesSeguinte}
+            onSelectDay={selecionarDia}
+            onSelectEvent={selecionarEvento}
+            onNovo={abrirNovo}
           />
+          <div className="col-dir">
+            <SchedulePanel
+              escala={escala}
+              funcionarios={funcionarios}
+              canEdit={canEdit}
+              onChange={canEdit ? definirTurno : undefined}
+            />
+            <DetailPanel
+              itens={itens || []}
+              data={foco?.data || null}
+              canEdit={canEdit}
+              onEdit={abrirEdicao}
+              onDelete={excluir}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {formAberto ? (
         <AppointmentForm
           key={formAberto.id ?? `novo-${formAberto.data}`}
           inicial={formAberto}
+          funcionarios={funcionarios}
+          maquinas={maquinas}
           onCancel={fecharForm}
           onSave={salvarForm}
         />

@@ -1,0 +1,224 @@
+create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  display_name text not null,
+  cpf text,
+  username text,
+  role text not null check (role in ('admin', 'user'))
+);
+
+alter table public.profiles add column if not exists cpf text;
+alter table public.profiles add column if not exists username text;
+
+alter table public.profiles drop constraint if exists profiles_cpf_format;
+alter table public.profiles
+  add constraint profiles_cpf_format check (cpf is null or cpf ~ '^[0-9]{11}$');
+alter table public.profiles drop constraint if exists profiles_username_format;
+alter table public.profiles
+  add constraint profiles_username_format
+  check (username is null or username ~ '^[a-z0-9_.-]{3,30}$');
+
+create unique index if not exists profiles_cpf_unique
+  on public.profiles (cpf) where cpf is not null;
+create unique index if not exists profiles_username_lower_unique
+  on public.profiles (lower(username)) where username is not null;
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  profile_name text := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), '');
+  profile_cpf text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'cpf', ''), '[^0-9]', '', 'g');
+  profile_username text := lower(btrim(coalesce(new.raw_user_meta_data ->> 'username', '')));
+begin
+  if profile_name is null then
+    raise exception 'Nome é obrigatório.';
+  end if;
+  if profile_cpf !~ '^[0-9]{11}$' then
+    raise exception 'CPF inválido.';
+  end if;
+  if profile_username !~ '^[a-z0-9_.-]{3,30}$' then
+    raise exception 'Usuário inválido.';
+  end if;
+
+  insert into public.profiles (id, display_name, cpf, username, role)
+  values (new.id, profile_name, profile_cpf, profile_username, 'user');
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+
+create table if not exists public.employees (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists employees_name_lower_unique
+  on public.employees (lower(name));
+
+create table if not exists public.machines (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists machines_name_lower_unique
+  on public.machines (lower(name));
+
+create table if not exists public.appointments (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('corujao', 'comum')),
+  client text not null,
+  phone text not null,
+  booking_date date not null,
+  machines text[] not null default '{}',
+  total numeric(10, 2) not null default 0 check (total >= 0),
+  paid numeric(10, 2) not null default 0 check (paid >= 0),
+  notes text not null default '',
+  responsible text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.weekly_schedule (
+  day smallint not null check (day between 0 and 6),
+  shift smallint not null check (shift between 0 and 2),
+  employee_name text not null,
+  primary key (day, shift)
+);
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role = 'admin'
+  );
+$$;
+
+grant execute on function public.is_admin() to authenticated;
+
+create or replace function public.sync_employee_name()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if old.name is distinct from new.name then
+    update public.appointments set responsible = new.name where responsible = old.name;
+    update public.weekly_schedule set employee_name = new.name where employee_name = old.name;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists employees_sync_name on public.employees;
+create trigger employees_sync_name
+after update of name on public.employees
+for each row execute function public.sync_employee_name();
+
+create or replace function public.sync_machine_name()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if old.name is distinct from new.name then
+    update public.appointments
+    set machines = array_replace(machines, old.name, new.name)
+    where old.name = any(machines);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists machines_sync_name on public.machines;
+create trigger machines_sync_name
+after update of name on public.machines
+for each row execute function public.sync_machine_name();
+
+alter table public.profiles enable row level security;
+alter table public.employees enable row level security;
+alter table public.machines enable row level security;
+alter table public.appointments enable row level security;
+alter table public.weekly_schedule enable row level security;
+
+grant usage on schema public to authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.employees, public.machines to authenticated;
+grant select, insert, update, delete on public.appointments, public.weekly_schedule to authenticated;
+
+drop policy if exists "Users read own profile" on public.profiles;
+create policy "Users read own profile"
+  on public.profiles for select to authenticated
+  using (id = (select auth.uid()));
+
+drop policy if exists "Authenticated users read employees" on public.employees;
+create policy "Authenticated users read employees"
+  on public.employees for select to authenticated using (true);
+drop policy if exists "Admins manage employees" on public.employees;
+create policy "Admins manage employees"
+  on public.employees for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "Authenticated users read machines" on public.machines;
+create policy "Authenticated users read machines"
+  on public.machines for select to authenticated using (true);
+drop policy if exists "Admins manage machines" on public.machines;
+create policy "Admins manage machines"
+  on public.machines for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "Authenticated users read appointments" on public.appointments;
+create policy "Authenticated users read appointments"
+  on public.appointments for select to authenticated using (true);
+drop policy if exists "Admins insert appointments" on public.appointments;
+create policy "Admins insert appointments"
+  on public.appointments for insert to authenticated with check (public.is_admin());
+drop policy if exists "Admins update appointments" on public.appointments;
+create policy "Admins update appointments"
+  on public.appointments for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Admins delete appointments" on public.appointments;
+create policy "Admins delete appointments"
+  on public.appointments for delete to authenticated using (public.is_admin());
+
+drop policy if exists "Authenticated users read schedule" on public.weekly_schedule;
+create policy "Authenticated users read schedule"
+  on public.weekly_schedule for select to authenticated using (true);
+drop policy if exists "Admins manage schedule" on public.weekly_schedule;
+create policy "Admins manage schedule"
+  on public.weekly_schedule for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+insert into public.employees (name)
+select seed.name
+from (values
+  ('Funcionário 1'), ('Funcionário 2'), ('Funcionário 3'),
+  ('Funcionário 4'), ('Funcionário 5'), ('Funcionário 6')
+) as seed(name)
+where not exists (
+  select 1 from public.employees existing where lower(existing.name) = lower(seed.name)
+);
+
+insert into public.machines (name)
+select seed.name
+from (values ('PC PRO'), ('PS5'), ('PC')) as seed(name)
+where not exists (
+  select 1 from public.machines existing where lower(existing.name) = lower(seed.name)
+);

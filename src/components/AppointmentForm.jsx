@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { FUNC, MAQUINAS } from '../lib/constants';
 
-function estadoInicial(inicial) {
+function estadoInicial(inicial, funcionarios) {
   return {
     id: inicial.id ?? null,
     tipo: inicial.tipo === 'comum' ? 'comum' : 'corujao',
@@ -12,13 +11,14 @@ function estadoInicial(inicial) {
     total: inicial.total ?? 0,
     pago: inicial.pago ?? 0,
     obs: inicial.obs || '',
-    resp: inicial.resp || FUNC[0],
+    resp: inicial.resp || funcionarios.find((item) => item.active)?.name || '',
   };
 }
 
-export function AppointmentForm({ inicial, onCancel, onSave }) {
-  const [form, setForm] = useState(() => estadoInicial(inicial));
+export function AppointmentForm({ inicial, funcionarios, maquinas, onCancel, onSave }) {
+  const [form, setForm] = useState(() => estadoInicial(inicial, funcionarios));
   const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
   const tituloId = useId();
   const editando = inicial.id != null;
 
@@ -48,16 +48,28 @@ export function AppointmentForm({ inicial, onCancel, onSave }) {
     }));
   }
 
-  function enviar(event) {
+  async function enviar(event) {
     event.preventDefault();
     if (!form.cliente.trim() || !form.tel.trim() || !form.data) {
       setErro('Preencha cliente, telefone e data.');
       return;
     }
-    onSave(form);
+    setSalvando(true);
+    try {
+      await onSave(form);
+    } finally {
+      setSalvando(false);
+    }
   }
 
-  const opcoesResp = FUNC.includes(form.resp) ? FUNC : [form.resp, ...FUNC];
+  const opcoesResp = [...new Set([
+    ...funcionarios.filter((item) => item.active).map((item) => item.name),
+    ...(form.resp ? [form.resp] : []),
+  ])];
+  const opcoesMaquinas = [...new Set([
+    ...maquinas.filter((item) => item.active).map((item) => item.name),
+    ...form.maquinas,
+  ])];
 
   return (
     <div className="overlay" onClick={onCancel}>
@@ -105,7 +117,7 @@ export function AppointmentForm({ inicial, onCancel, onSave }) {
         </label>
         <fieldset>
           <legend>Máquinas</legend>
-          {MAQUINAS.map((nome) => (
+          {opcoesMaquinas.map((nome) => (
             <label className="ck" key={nome}>
               <input
                 type="checkbox"
@@ -140,7 +152,12 @@ export function AppointmentForm({ inicial, onCancel, onSave }) {
         </div>
         <label className="campo">
           Resp. reserva
-          <select value={form.resp} onChange={(event) => atualizar('resp', event.target.value)}>
+          <select
+            required
+            value={form.resp}
+            onChange={(event) => atualizar('resp', event.target.value)}
+          >
+            {!opcoesResp.length ? <option value="">Cadastre um funcionário</option> : null}
             {opcoesResp.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
           </select>
         </label>
@@ -150,8 +167,10 @@ export function AppointmentForm({ inicial, onCancel, onSave }) {
         </label>
         {erro ? <p className="erro-form" role="alert">{erro}</p> : null}
         <div className="acoes">
-          <button className="btn" type="button" onClick={onCancel}>Cancelar</button>
-          <button className="btn vermelho" type="submit">Salvar</button>
+          <button className="btn" type="button" onClick={onCancel} disabled={salvando}>Cancelar</button>
+          <button className="btn vermelho" type="submit" disabled={salvando}>
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </button>
         </div>
       </form>
     </div>
