@@ -21,10 +21,10 @@ export function AccountManagementPanel({ user, onUpdateProfile, onUpdateEmail, o
   async function salvarPerfil(event) {
     event.preventDefault();
     limparFeedback('perfil');
-    if (!/^[a-z0-9_.-]{3,30}$/i.test(username.trim())) {
+    if (!/^[\p{L}\p{N}_. -]{3,30}$/u.test(username.trim())) {
       setFeedback((atual) => ({
         ...atual,
-        perfil: { erro: 'Username deve ter de 3 a 30 caracteres: letras, números, ponto, hífen ou sublinhado.' },
+        perfil: { erro: 'Username deve ter de 3 a 30 caracteres: letras, números, espaços, ponto, hífen ou sublinhado.' },
       }));
       return;
     }
@@ -115,6 +115,7 @@ export function AccountManagementPanel({ user, onUpdateProfile, onUpdateEmail, o
             Username
             <input
               autoComplete="username"
+              autoCapitalize="words"
               maxLength={30}
               required
               value={username}

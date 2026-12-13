@@ -3,6 +3,10 @@ import { supabase, supabaseConfigured } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 
+function urlConfirmacaoEmail() {
+  return `${window.location.origin}/?email-confirmation=1`;
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(supabaseConfigured);
@@ -89,11 +93,12 @@ export function AuthProvider({ children }) {
       email: String(email).trim(),
       password: senha,
       options: {
+        emailRedirectTo: urlConfirmacaoEmail(),
         data: {
           display_name: String(nome).trim(),
           cpf: String(cpf).replace(/\D/g, ''),
           phone: String(telefone).replace(/\D/g, ''),
-          username: String(usuario).trim().toLowerCase(),
+          username: String(usuario).trim(),
         },
       },
     });
@@ -103,7 +108,7 @@ export function AuthProvider({ children }) {
 
   const atualizarPerfil = useCallback(async ({ username, phone }) => {
     const { data, error } = await supabase.rpc('update_my_profile', {
-      p_username: String(username).trim().toLowerCase(),
+      p_username: String(username).trim(),
       p_phone: String(phone).replace(/\D/g, ''),
     });
     if (error) throw error;
@@ -118,7 +123,10 @@ export function AuthProvider({ children }) {
 
   const atualizarEmail = useCallback(async (email) => {
     const novoEmail = String(email).trim().toLowerCase();
-    const { data, error } = await supabase.auth.updateUser({ email: novoEmail });
+    const { data, error } = await supabase.auth.updateUser(
+      { email: novoEmail },
+      { emailRedirectTo: urlConfirmacaoEmail() },
+    );
     if (error) throw error;
     if (!data.user) throw new Error('O Supabase não retornou o usuário atualizado.');
     const confirmado = data.user.email?.toLowerCase() === novoEmail;

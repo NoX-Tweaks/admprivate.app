@@ -41,7 +41,7 @@ alter table public.profiles
   add constraint profiles_cpf_format check (cpf is null or cpf ~ '^[0-9]{11}$');
 alter table public.profiles drop constraint if exists profiles_username_format;
 alter table public.profiles
-  add constraint profiles_username_format check (username ~ '^[a-z0-9_.-]{3,30}$');
+  add constraint profiles_username_format check (username ~ '^[[:alnum:]_. -]{3,30}$');
 alter table public.profiles drop constraint if exists profiles_phone_format;
 alter table public.profiles
   add constraint profiles_phone_format check (phone = '' or phone ~ '^[0-9]{10,15}$');
@@ -60,13 +60,13 @@ as $$
 declare
   profile_name text := nullif(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), '');
   profile_cpf text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'cpf', ''), '[^0-9]', '', 'g');
-  profile_username text := lower(btrim(coalesce(new.raw_user_meta_data ->> 'username', '')));
+  profile_username text := btrim(coalesce(new.raw_user_meta_data ->> 'username', ''));
   profile_phone text := regexp_replace(coalesce(new.raw_user_meta_data ->> 'phone', ''), '[^0-9]', '', 'g');
 begin
   if profile_cpf !~ '^[0-9]{11}$' then
     raise exception 'CPF inválido.';
   end if;
-  if profile_username !~ '^[a-z0-9_.-]{3,30}$' then
+  if profile_username !~ '^[[:alnum:]_. -]{3,30}$' then
     raise exception 'Usuário inválido.';
   end if;
   if profile_phone !~ '^[0-9]{10,15}$' then
@@ -428,7 +428,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  normalized_username text := lower(btrim(coalesce(p_username, '')));
+  normalized_username text := btrim(coalesce(p_username, ''));
   normalized_phone text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
   previous_username text;
 begin
@@ -438,7 +438,7 @@ begin
   if not public.is_active_user() then
     raise exception 'A conta está bloqueada.';
   end if;
-  if normalized_username !~ '^[a-z0-9_.-]{3,30}$' then
+  if normalized_username !~ '^[[:alnum:]_. -]{3,30}$' then
     raise exception 'Username inválido.';
   end if;
   if normalized_phone !~ '^[0-9]{10,15}$' then

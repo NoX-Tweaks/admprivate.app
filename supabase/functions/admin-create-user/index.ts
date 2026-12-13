@@ -81,7 +81,7 @@ Deno.serve(async (request) => {
 
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
   const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
-  const username = typeof payload.username === 'string' ? payload.username.trim().toLowerCase() : '';
+  const username = typeof payload.username === 'string' ? payload.username.trim() : '';
   const cpf = typeof payload.cpf === 'string' ? payload.cpf.replace(/\D/g, '') : '';
   const phone = typeof payload.phone === 'string' ? payload.phone.replace(/\D/g, '') : '';
   const password = typeof payload.password === 'string' ? payload.password : '';
@@ -92,8 +92,8 @@ Deno.serve(async (request) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
   }
-  if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
-    return jsonResponse({ error: 'Username deve ter de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.' }, 400);
+  if (!/^[\p{L}\p{N}_. -]{3,30}$/u.test(username)) {
+    return jsonResponse({ error: 'Username deve ter de 3 a 30 caracteres: letras, números, espaços, ponto, hífen ou sublinhado.' }, 400);
   }
   if (!cpfValido(cpf)) {
     return jsonResponse({ error: 'Informe um CPF válido.' }, 400);

@@ -66,8 +66,8 @@ export function LoginScreen() {
       setErro('Informe um telefone válido, com DDD.');
       return;
     }
-    if (!/^[a-z0-9_.-]{3,30}$/i.test(usuario.trim())) {
-      setErro('O usuário deve ter de 3 a 30 caracteres: letras, números, ponto, hífen ou sublinhado.');
+    if (!/^[\p{L}\p{N}_. -]{3,30}$/u.test(usuario.trim())) {
+      setErro('O usuário deve ter de 3 a 30 caracteres: letras, números, espaços, ponto, hífen ou sublinhado.');
       return;
     }
     if (senha.length < 8) {
@@ -210,7 +210,7 @@ export function LoginScreen() {
                   name="usuario"
                   type="text"
                   autoComplete="username"
-                  autoCapitalize="none"
+                  autoCapitalize="words"
                   maxLength={30}
                   value={usuario}
                   onChange={(event) => setUsuario(event.target.value)}

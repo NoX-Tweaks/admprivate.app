@@ -49,6 +49,8 @@ export function InventoryManagementPanel() {
   const [busca, setBusca] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('todas');
   const [filtroEstado, setFiltroEstado] = useState('todos');
+  const [loteAberto, setLoteAberto] = useState(false);
+  const [lote, setLote] = useState([]);
   const modalAberto = editor !== null;
   const tituloId = useId();
 
@@ -108,12 +110,80 @@ export function InventoryManagementPanel() {
 
   function iniciarEdicao(item = null) {
     setErro('');
+    setLoteAberto(false);
+    setLote([]);
     setEditor(itemInicial(item));
+  }
+
+  function iniciarCadastroColetivo() {
+    setErro('');
+    setEditor(itemInicial());
+    setLote([itemInicial()]);
+    setLoteAberto(true);
+  }
+
+  function atualizarLote(indice, campo, valor) {
+    setLote((atuais) => atuais.map((item, itemIndice) => (
+      itemIndice === indice ? { ...item, [campo]: valor } : item
+    )));
+  }
+
+  function removerItemLote(indice) {
+    setLote((atuais) => atuais.filter((_, itemIndice) => itemIndice !== indice));
   }
 
   async function salvar(event) {
     event.preventDefault();
     setErro('');
+    if (loteAberto) {
+      if (!lote.length) {
+        setErro('Adicione pelo menos um item ao lote.');
+        return;
+      }
+      let itensValidados;
+      try {
+        itensValidados = lote.map((item, indice) => {
+          const nome = item.name.trim();
+          const quantidade = Number(item.quantity);
+          if (!nome) throw new Error(`Informe o nome do item ${indice + 1}.`);
+          if (!Number.isInteger(quantidade) || quantidade < 1) {
+            throw new Error(`A quantidade do item ${indice + 1} deve ser um número inteiro maior que zero.`);
+          }
+          return {
+            name: nome,
+            category: item.category,
+            quantity: quantidade,
+            condition_status: item.condition_status,
+            location: item.location.trim(),
+            notes: item.notes.trim(),
+            active: item.active,
+          };
+        });
+      } catch (erroValidacao) {
+        setErro(erroValidacao.message);
+        return;
+      }
+      setSalvando(true);
+      try {
+        const { data, error: erroSalvar } = await supabase
+          .from('equipment_inventory')
+          .insert(itensValidados)
+          .select(CAMPOS);
+        if (erroSalvar) throw erroSalvar;
+        setItens((atuais) => [
+          ...atuais,
+          ...(data || []),
+        ].sort((a, b) => a.category.localeCompare(b.category, 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR')));
+        setEditor(null);
+        setLote([]);
+        setLoteAberto(false);
+      } catch (erroSalvar) {
+        setErro(`Não foi possível salvar os itens: ${erroSalvar.message}`);
+      } finally {
+        setSalvando(false);
+      }
+      return;
+    }
     const nome = editor.name.trim();
     const quantidade = Number(editor.quantity);
     if (!nome) {
@@ -199,9 +269,14 @@ export function InventoryManagementPanel() {
           <h2>Inventário de equipamentos</h2>
           <p>Controle quantidade, categoria, conservação e localização dos itens.</p>
         </div>
-        <button className="btn vermelho" type="button" onClick={() => iniciarEdicao()} disabled={salvando}>
-          <Plus size={16} aria-hidden="true" />Adicionar item
-        </button>
+        <div className="card-acoes">
+          <button className="btn" type="button" onClick={() => iniciarEdicao()} disabled={salvando}>
+            <Plus size={16} aria-hidden="true" />Adicionar item
+          </button>
+          <button className="btn vermelho" type="button" onClick={iniciarCadastroColetivo} disabled={salvando}>
+            <Plus size={16} aria-hidden="true" />Adicionar vários
+          </button>
+        </div>
       </div>
 
       {erro ? <p className="erro-form" role="alert">{erro}</p> : null}
@@ -232,7 +307,7 @@ export function InventoryManagementPanel() {
           if (event.target === event.currentTarget && !salvando) setEditor(null);
         }}>
           <form
-            className="modal asset-modal"
+            className={`modal asset-modal${loteAberto ? ' asset-modal-lote' : ''}`}
             onClick={(event) => event.stopPropagation()}
             onSubmit={salvar}
             role="dialog"
@@ -242,7 +317,7 @@ export function InventoryManagementPanel() {
             <div className="computador-modal-topo">
               <h2 id={tituloId} className="form-titulo">
                 {editor.id ? <Pencil size={19} aria-hidden="true" /> : <Plus size={19} aria-hidden="true" />}
-                {editor.id ? 'Editar item do inventário' : 'Adicionar item ao inventário'}
+                {editor.id ? 'Editar item do inventário' : loteAberto ? 'Adicionar vários itens ao inventário' : 'Adicionar item ao inventário'}
               </h2>
               <button
                 className="btn"
@@ -254,6 +329,81 @@ export function InventoryManagementPanel() {
                 <X size={17} aria-hidden="true" />
               </button>
             </div>
+            {loteAberto ? (
+              <div className="inventario-lote">
+                {lote.map((item, indice) => (
+                  <fieldset className="inventario-lote-item" key={indice}>
+                    <legend>Item {indice + 1}</legend>
+                    <label className="campo">
+                      Nome do item
+                      <input
+                        required
+                        maxLength={120}
+                        value={item.name}
+                        onChange={(event) => atualizarLote(indice, 'name', event.target.value)}
+                      />
+                    </label>
+                    <div className="duo">
+                      <label className="campo">
+                        Categoria
+                        <select value={item.category} onChange={(event) => atualizarLote(indice, 'category', event.target.value)}>
+                          {CATEGORIAS.map((categoria) => <option value={categoria} key={categoria}>{categoria}</option>)}
+                        </select>
+                      </label>
+                      <label className="campo">
+                        Quantidade
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          required
+                          value={item.quantity}
+                          onChange={(event) => atualizarLote(indice, 'quantity', event.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <div className="duo">
+                      <label className="campo">
+                        Conservação
+                        <select value={item.condition_status} onChange={(event) => atualizarLote(indice, 'condition_status', event.target.value)}>
+                          {ESTADOS.map((estado) => <option value={estado} key={estado}>{estado}</option>)}
+                        </select>
+                      </label>
+                      <label className="campo">
+                        Localização
+                        <input
+                          maxLength={120}
+                          value={item.location}
+                          onChange={(event) => atualizarLote(indice, 'location', event.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <label className="campo">
+                      Observações
+                      <textarea
+                        rows="2"
+                        maxLength={1000}
+                        value={item.notes}
+                        onChange={(event) => atualizarLote(indice, 'notes', event.target.value)}
+                      />
+                    </label>
+                    {lote.length > 1 ? (
+                      <button className="btn perigo" type="button" onClick={() => removerItemLote(indice)}>
+                        <Trash2 size={15} aria-hidden="true" />Remover item
+                      </button>
+                    ) : null}
+                  </fieldset>
+                ))}
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => setLote((atuais) => [...atuais, itemInicial()])}
+                >
+                  <Plus size={16} aria-hidden="true" />Adicionar outro item
+                </button>
+              </div>
+            ) : (
+              <>
             <label className="campo">
               Nome do item
               <input autoFocus required maxLength={120} value={editor.name} onChange={(event) => setEditor((atual) => ({ ...atual, name: event.target.value }))} />
@@ -296,12 +446,14 @@ export function InventoryManagementPanel() {
               Observações
               <textarea rows="3" maxLength={1000} value={editor.notes} onChange={(event) => setEditor((atual) => ({ ...atual, notes: event.target.value }))} />
             </label>
+              </>
+            )}
             {erro ? <p className="erro-form" role="alert">{erro}</p> : null}
             <div className="acoes">
               <button className="btn" type="button" onClick={() => setEditor(null)} disabled={salvando}>Cancelar</button>
               <button className="btn vermelho" type="submit" disabled={salvando}>
                 {salvando ? <Power size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
-                {salvando ? 'Salvando…' : 'Salvar item'}
+                {salvando ? 'Salvando…' : loteAberto ? `Salvar ${lote.length} itens` : 'Salvar item'}
               </button>
             </div>
           </form>

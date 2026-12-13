@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, X } from 'lucide-react';
+import { Pencil, UserPlus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { cpfValido } from '../lib/identity';
 
@@ -20,13 +20,15 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
     password: '',
     confirmPassword: '',
   });
+  const [usuarioEditando, setUsuarioEditando] = useState(null);
+  const [editando, setEditando] = useState(false);
 
   useEffect(() => {
     let ativo = true;
     async function carregarUsuarios() {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, username, phone, role, is_active, is_employee, is_operation')
+        .select('id, nome, cpf, username, phone, role, is_active, is_employee, is_operation')
         .order('username');
       if (error) throw error;
       if (ativo) setUsuarios(data);
@@ -54,7 +56,7 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
     event.preventDefault();
     setErro('');
     setSucesso('');
-    const username = novoUsuario.username.trim().toLowerCase();
+    const username = novoUsuario.username.trim();
     const phone = novoUsuario.phone.replace(/\D/g, '');
     if (!novoUsuario.name.trim() || !novoUsuario.email.trim() || !cpfValido(novoUsuario.cpf)) {
       setErro('Informe nome e e-mail válidos e confira os dígitos do CPF.');
@@ -64,8 +66,8 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
       setErro('Informe um telefone válido, com DDD.');
       return;
     }
-    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
-      setErro('Username deve ter de 3 a 30 caracteres: letras, números, ponto, hífen ou sublinhado.');
+    if (!/^[\p{L}\p{N}_. -]{3,30}$/u.test(username)) {
+      setErro('Username deve ter de 3 a 30 caracteres: letras, números, espaços, ponto, hífen ou sublinhado.');
       return;
     }
     if (novoUsuario.password.length < 8) {
@@ -90,6 +92,12 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
         },
       });
       if (error) {
+        if (error.name === 'FunctionsFetchError') {
+          console.error('Falha de comunicação com a Edge Function admin-update-user.', error);
+          throw new Error(
+            'Não foi possível conectar à Edge Function admin-update-user. Confirme se ela foi publicada no mesmo projeto Supabase configurado na aplicação e verifique a conexão/CORS.',
+          );
+        }
         let mensagem = error.message;
         if (error.context && typeof error.context.clone === 'function') {
           const resposta = await error.context.clone().json().catch(() => null);
@@ -150,6 +158,86 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
       setErro(`Não foi possível atualizar ${usuario.username}: ${error.message}`);
     } finally {
       setSalvandoId(null);
+    }
+  }
+
+  function iniciarEdicao(usuario) {
+    setErro('');
+    setSucesso('');
+    setUsuarioEditando({
+      id: usuario.id,
+      username: usuario.username || '',
+      nome: usuario.nome || '',
+      cpf: usuario.cpf || '',
+      phone: usuario.phone || '',
+      email: '',
+      password: '',
+      confirmPassword: '',
+    });
+  }
+
+  async function salvarContaUsuario(event) {
+    event.preventDefault();
+    setErro('');
+    setSucesso('');
+    const username = usuarioEditando.username.trim();
+    const phone = usuarioEditando.phone.replace(/\D/g, '');
+    const cpf = usuarioEditando.cpf.replace(/\D/g, '');
+    if (!usuarioEditando.nome.trim()) {
+      setErro('Informe o nome completo.');
+      return;
+    }
+    if (!/^[\p{L}\p{N}_. -]{3,30}$/u.test(username)) {
+      setErro('Username deve ter de 3 a 30 caracteres: letras, números, espaços, ponto, hífen ou sublinhado.');
+      return;
+    }
+    if (phone.length < 10 || phone.length > 15) {
+      setErro('Informe um telefone válido, com DDD.');
+      return;
+    }
+    if (cpf && !cpfValido(cpf)) {
+      setErro('Confira os dígitos do CPF.');
+      return;
+    }
+    if (usuarioEditando.password && usuarioEditando.password.length < 8) {
+      setErro('A nova senha deve ter pelo menos 8 caracteres.');
+      return;
+    }
+    if (usuarioEditando.password !== usuarioEditando.confirmPassword) {
+      setErro('As senhas não conferem.');
+      return;
+    }
+
+    setEditando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-update-user', {
+        body: {
+          id: usuarioEditando.id,
+          name: usuarioEditando.nome.trim(),
+          cpf: cpf || null,
+          username,
+          phone,
+          email: usuarioEditando.email.trim() || null,
+          password: usuarioEditando.password || null,
+        },
+      });
+      if (error) {
+        let mensagem = error.message;
+        if (error.context && typeof error.context.clone === 'function') {
+          const resposta = await error.context.clone().json().catch(() => null);
+          if (resposta?.error) mensagem = resposta.error;
+        }
+        throw new Error(mensagem);
+      }
+      if (!data?.user) throw new Error('O serviço não retornou os dados atualizados.');
+      setUsuarios((atuais) => atuais.map((item) => (item.id === data.user.id ? data.user : item)));
+      onUserUpdated(data.user);
+      setSucesso(`Dados da conta @${data.user.username} atualizados.`);
+      setUsuarioEditando(null);
+    } catch (error) {
+      setErro(`Não foi possível atualizar a conta: ${error.message}`);
+    } finally {
+      setEditando(false);
     }
   }
 
@@ -227,7 +315,7 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
               Username
               <input
                 autoComplete="username"
-                autoCapitalize="none"
+                autoCapitalize="words"
                 maxLength={30}
                 required
                 value={novoUsuario.username}
@@ -268,6 +356,109 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
           </div>
         </form>
       ) : null}
+      {usuarioEditando ? (
+        <div className="overlay" onClick={(event) => {
+          if (event.target === event.currentTarget && !editando) setUsuarioEditando(null);
+        }}>
+          <form
+            className="modal asset-modal"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={salvarContaUsuario}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="computador-modal-topo">
+              <h2 className="form-titulo"><Pencil size={19} aria-hidden="true" />Editar conta de usuário</h2>
+              <button
+                className="btn"
+                type="button"
+                aria-label="Fechar edição da conta"
+                onClick={() => setUsuarioEditando(null)}
+                disabled={editando}
+              >
+                <X size={17} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="usuario-criacao-grade">
+              <label className="campo">
+                Nome completo
+                <input
+                  maxLength={120}
+                  required
+                  value={usuarioEditando.nome}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, nome: event.target.value }))}
+                />
+              </label>
+              <label className="campo">
+                Username
+                <input
+                  maxLength={30}
+                  autoCapitalize="words"
+                  required
+                  value={usuarioEditando.username}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, username: event.target.value }))}
+                />
+              </label>
+              <label className="campo">
+                CPF
+                <input
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  value={usuarioEditando.cpf}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, cpf: event.target.value }))}
+                />
+              </label>
+              <label className="campo">
+                Telefone com DDD
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  value={usuarioEditando.phone}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, phone: event.target.value }))}
+                />
+              </label>
+              <label className="campo">
+                Novo e-mail
+                <input
+                  type="email"
+                  placeholder="Deixe vazio para manter"
+                  value={usuarioEditando.email}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, email: event.target.value }))}
+                />
+              </label>
+              <label className="campo">
+                Nova senha
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="Deixe vazio para manter"
+                  value={usuarioEditando.password}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, password: event.target.value }))}
+                />
+              </label>
+              <label className="campo">
+                Confirmar nova senha
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={usuarioEditando.confirmPassword}
+                  onChange={(event) => setUsuarioEditando((atual) => ({ ...atual, confirmPassword: event.target.value }))}
+                />
+              </label>
+            </div>
+            {erro ? <p className="erro-form" role="alert">{erro}</p> : null}
+            <div className="acoes">
+              <button className="btn" type="button" onClick={() => setUsuarioEditando(null)} disabled={editando}>Cancelar</button>
+              <button className="btn vermelho" type="submit" disabled={editando}>
+                {editando ? 'Salvando…' : 'Salvar conta'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
       {loading ? <p className="vazio">Carregando usuários…</p> : null}
       {!loading && usuarios.length ? (
         <ul className="lista lista-usuarios">
@@ -282,6 +473,14 @@ export function UserManagementPanel({ currentUserId, onUserUpdated }) {
                   {proprioUsuario ? <small>Sua conta</small> : null}
                 </div>
                 <div className="usuario-acoes">
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={salvando || salvandoId !== null}
+                    onClick={() => iniciarEdicao(usuario)}
+                  >
+                    <Pencil size={15} aria-hidden="true" />Editar conta
+                  </button>
                   <label className="usuario-funcionario ck">
                     <input
                       type="checkbox"

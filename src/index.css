@@ -150,6 +150,27 @@ h1, h2, h3, p { margin: 0; }
   gap: 18px;
   padding: 12px 0;
 }
+.auth-confirmacao {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  display: grid;
+  gap: 24px;
+  padding: 12px 0;
+  text-align: center;
+}
+.auth-confirmacao-status {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.auth-confirmacao-status > svg { color: var(--mudo); }
+.auth-confirmacao-status.confirmado > svg { color: #b8f2d2; }
+.auth-confirmacao-status.falhou > svg { color: var(--vermelho-suave); }
+.auth-confirmacao-status h2 { font-size: 1.25rem; }
+.auth-confirmacao-status p { color: var(--mudo); }
+.auth-confirmacao-carregando { animation: auth-girar 1s linear infinite; }
+@keyframes auth-girar { to { transform: rotate(360deg); } }
 .login-brand {
   display: grid;
   justify-items: center;
@@ -759,6 +780,35 @@ textarea { resize: vertical; }
 .inventario-detalhes dd { margin: 0; overflow-wrap: anywhere; font-size: 0.82rem; }
 .inventario-card .card-acoes { margin-top: auto; padding-top: 14px; }
 .modal.asset-modal { width: min(620px, 100%); }
+.inventario-lote {
+  display: grid;
+  gap: 12px;
+  max-height: 62vh;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.asset-modal-lote { display: flex; flex-direction: column; min-height: 0; }
+.asset-modal-lote .inventario-lote { flex: 1 1 auto; }
+.inventario-lote-item {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.inventario-lote-item .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.inventario-painel .computador-cabecalho .card-acoes { margin-top: 0; justify-content: flex-end; }
+.inventario-painel .computador-cabecalho .card-acoes .btn { min-width: 0; }
+.inventario-lote-item legend {
+  padding: 0 6px;
+  color: var(--vermelho-suave);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
 .saq-layout { display: grid; grid-template-columns: minmax(220px, 0.32fr) minmax(0, 1fr); gap: 14px; margin-top: 16px; }
 .saq-modulos { display: grid; align-content: start; gap: 8px; }
 .saq-modulo {
@@ -1179,6 +1229,14 @@ legend svg { color: var(--vermelho-suave); }
   .inventario-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .inventario-busca { grid-column: 1 / -1; }
   .computador-cabecalho { align-items: flex-start; }
+  .inventario-painel .computador-cabecalho { flex-direction: column; }
+  .inventario-painel .computador-cabecalho > div { width: 100%; min-width: 0; }
+  .inventario-painel .computador-cabecalho .card-acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventario-painel .computador-cabecalho .card-acoes .btn { justify-content: center; padding-inline: 8px; }
+  .asset-modal-lote { height: 100%; }
+  .asset-modal-lote .inventario-lote { max-height: none; }
+  .inventario-lote-item { padding: 10px; }
+  .inventario-lote-item .duo { grid-template-columns: minmax(0, 1fr); }
   .usuario-item, .usuario-acoes { align-items: stretch; flex-direction: column; }
   .usuario-acoes .campo { min-width: 0; }
   .usuario-funcionario { padding-bottom: 0; }
